@@ -484,8 +484,18 @@ FUNCTION snappy_compress_size
     ld      a2, SNAPPY_BL_COUNT(a0)
     li      t0, 0xffffffff
     bgtu    a2, t0, 90f
-    li      t0, 6
-    divu    t1, a2, t0
+    # For n < 2^32, n / 6 = (n * 0xaaaaaaab) >> 34.
+    slli    t1, a2, 2
+    add     t1, t1, a2
+    slli    t0, t1, 4
+    add     t1, t1, t0
+    slli    t0, t1, 8
+    add     t1, t1, t0
+    slli    t0, t1, 16
+    add     t1, t1, t0
+    slli    t1, t1, 1
+    add     t1, t1, a2
+    srli    t1, t1, 34
     add     t1, t1, a2
     addi    t1, t1, (32 + SNAPPY_BL_FIXED)
     sd      t1, 0(a1)

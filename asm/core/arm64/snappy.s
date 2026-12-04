@@ -415,8 +415,13 @@ FUNCTION snappy_compress_size
     mov     x3, #0xffffffff
     cmp     x2, x3
     b.hi    90f
-    mov     x3, #6
-    udiv    x3, x2, x3
+    /* For n < 2^32, n / 6 = (n * 0xaaaaaaab) >> 34. */
+    add     x3, x2, x2, lsl #2
+    add     x3, x3, x3, lsl #4
+    add     x3, x3, x3, lsl #8
+    add     x3, x3, x3, lsl #16
+    add     x3, x2, x3, lsl #1
+    lsr     x3, x3, #34
     add     x3, x3, x2
     add     x3, x3, #(32 + SNAPPY_BL_FIXED)
     str     x3, [x1]
