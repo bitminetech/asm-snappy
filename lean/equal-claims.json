@@ -734,6 +734,7 @@
         "SnappyProofs.UncompressBlock.RISCV64Fetched",
         "SnappyProofs.UncompressBlock.RISCV64Path",
         "SnappyProofs.UncompressBlock.RISCV64Entry",
+        "SnappyProofs.UncompressBlock.RISCV64Ownership",
         "SnappyProofs.UncompressBlock.RISCV64Scoped",
         "SnappyProofs.UncompressBlock.RISCV64Policy",
         "SnappyProofs.UncompressBlock.RISCV64Expected",
@@ -779,7 +780,72 @@
         "SnappyProofs.UncompressBlock.RISCV64PublicSchedule",
         "SnappyProofs.UncompressBlock.RISCV64Public",
         "SnappyProofs.UncompressBlock.RISCV64Body",
-        "SnappyProofs.UncompressBlock.RISCV64Execution"
+        "SnappyProofs.UncompressBlock.RISCV64Execution",
+        "SnappyProofs.UncompressBlock.RISCV64OwnershipTransfer",
+        "SnappyProofs.UncompressBlock.RISCV64OwnershipHeaders",
+        "SnappyProofs.UncompressBlock.RISCV64OwnershipBody"
+      ]
+    },
+    {
+      "function": "snappy_uncompress",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "Uncompress",
+      "expectedModule": "SnappyProofs.Uncompress.RISCV64Expected",
+      "expected": "Snappy.Uncompress.RISCV64.expected",
+      "proofModule": "SnappyProofs.Uncompress.RISCV64Equal",
+      "theorem": "RISCV64.snappy_uncompress.equal",
+      "calls": [
+        {
+          "offset": 40,
+          "callee": "snappy_read_length"
+        },
+        {
+          "offset": 94,
+          "callee": "snappy_uncompress_block"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-lp64d-core-wrapper-bytelist",
+          "symbol": "snappy_uncompress",
+          "linkedAlignment": 4,
+          "executableExtent": 140
+        }
+      },
+      "riscvModules": [
+        "SnappyProofs.Uncompress.RISCV64Image",
+        "SnappyProofs.Uncompress.RISCV64Fetched",
+        "SnappyProofs.Uncompress.RISCV64Path",
+        "SnappyProofs.Uncompress.RISCV64Invocation",
+        "SnappyProofs.Uncompress.RISCV64Cursor",
+        "SnappyProofs.Uncompress.RISCV64Prologue",
+        "SnappyProofs.Uncompress.RISCV64Transfers",
+        "SnappyProofs.Uncompress.RISCV64Frame",
+        "SnappyProofs.Uncompress.RISCV64Setup",
+        "SnappyProofs.Uncompress.RISCV64Invoke",
+        "SnappyProofs.Uncompress.RISCV64Result",
+        "SnappyProofs.Uncompress.RISCV64Words",
+        "SnappyProofs.Uncompress.RISCV64Restore",
+        "SnappyProofs.Uncompress.RISCV64Branches",
+        "SnappyProofs.Uncompress.RISCV64Arithmetic",
+        "SnappyProofs.Uncompress.RISCV64DecoderEntry",
+        "SnappyProofs.Uncompress.RISCV64PublicSpec",
+        "SnappyProofs.Uncompress.RISCV64Expected",
+        "SnappyProofs.Uncompress.RISCV64Guard",
+        "SnappyProofs.Uncompress.RISCV64GuardResult",
+        "SnappyProofs.Uncompress.RISCV64PackSource",
+        "SnappyProofs.Uncompress.RISCV64PackOutput",
+        "SnappyProofs.Uncompress.RISCV64Pack",
+        "SnappyProofs.Uncompress.RISCV64DecoderReturn",
+        "SnappyProofs.Uncompress.RISCV64AfterDecoder",
+        "SnappyProofs.Uncompress.RISCV64Publish",
+        "SnappyProofs.Uncompress.RISCV64Published",
+        "SnappyProofs.Uncompress.RISCV64Footprint",
+        "SnappyProofs.Uncompress.RISCV64Schedule",
+        "SnappyProofs.Uncompress.RISCV64Public",
+        "SnappyProofs.Uncompress.RISCV64Execution",
+        "SnappyProofs.Uncompress.RISCV64Contract"
       ]
     }
   ]

@@ -1,5 +1,6 @@
 import SnappyProofs.UncompressBlock.RISCV64Public
 import SnappyProofs.UncompressBlock.RISCV64Execution
+import SnappyProofs.UncompressBlock.RISCV64OwnershipBody
 
 noncomputable section
 
@@ -72,10 +73,11 @@ private theorem resultCorrect {call final : Invocation} {steps : Nat} {trace : L
     steps ≤ instructionBound call ∧ ReferenceResult call final ∧ Footprint call trace ∧
       AbiPreserved call final ∧ NoOtherEffects call final := by
   obtain ⟨placed, regs, _, path, returned, length⟩ := ran
-  obtain ⟨next, checked, bound, _, model, done⟩ := executes entry
+  obtain ⟨next, checked, bound, schedule, model, done⟩ := executes entry
   obtain ⟨sameMachine, rfl⟩ := Path.completed_unique entry regs done.live.registers returned done.returnPC path model.1
   have scalar := sameRegistrar sameMachine regs done.live.registers
-  refine ⟨by rw [length]; exact bound, ?_, model.2.1, ⟨returned, ?_⟩, ?_⟩
+  have ownership : OwnsEvents (BorrowedByte call.place) [] trace := schedule.symm ▸ public_schedule_owned entry
+  refine ⟨by rw [length]; exact bound, ?_, ⟨model.2.1, ownership⟩, ⟨returned, ?_⟩, ?_⟩
   · refine ⟨(scalar 10).trans done.status, ?_⟩
     intro bytes accepted
     have output := done.rawOutput entry accepted

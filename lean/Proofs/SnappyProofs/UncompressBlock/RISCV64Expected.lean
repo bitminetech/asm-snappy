@@ -1,5 +1,6 @@
 import SnappyProofs.Baseline
 import SnappyProofs.UncompressBlock.RISCV64Policy
+import SnappyProofs.UncompressBlock.RISCV64Ownership
 
 noncomputable section
 
@@ -19,7 +20,8 @@ def ReferenceResult (start final : Invocation) : Prop :=
       RawOutput final.start start.place.output.base bytes
 
 def Footprint (start : Invocation) (trace : List Event) : Prop :=
-  ∀ event ∈ trace, ∀ op ∈ event, InFootprint start.place op
+  (∀ event ∈ trace, ∀ op ∈ event, InFootprint start.place op) ∧
+    OwnsEvents (BorrowedByte start.place) [] trace
 
 def AbiPreserved (start final : Invocation) : Prop :=
   final.start.registers.pc = start.start.registers.reg 1 ∧

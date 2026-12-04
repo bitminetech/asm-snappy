@@ -320,6 +320,14 @@ snappy_uncompress(compressed, uncompressed) -> status
   exact retirement and address trace against the defined public inputs.
   It bounds retired instructions by `143 + 556*n` for `n` input bytes.
 
+- The [RISC-V contract](../../lean/Proofs/SnappyProofs/Uncompress/RISCV64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/Uncompress/RISCV64Equal.lean)
+  cover the 140-byte RV64GC Linux wrapper and both relaxed local calls.
+  The proof checks ByteList metadata, preservation of the capacity word,
+  and that each output payload read follows a write to those bytes.
+  Public geometry, the preamble, and element metadata determine the
+  instruction count and access trace.
+
 ## Function `snappy_read_length`
 
 Decodes the varint length header at the start of a block.
