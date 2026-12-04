@@ -61,6 +61,8 @@ def relocation_touches(site, kind, symbol, address, size):
         width = int(symbol.split("+")[1], 16)
     elif kind.startswith("R_RISCV_RVC_"):
         width = 2
+    elif kind == "R_RISCV_CALL_PLT":
+        width = 8
     elif kind in ("R_RISCV_BRANCH", "R_RISCV_JAL", "R_RISCV_PCREL_HI20", "R_RISCV_PCREL_LO12_I", "R_RISCV_RELAX"):
         width = 4
     else:
@@ -68,9 +70,9 @@ def relocation_touches(site, kind, symbol, address, size):
     return site + width > address and site < address + size
 
 
-def relocate_riscv_leaf(binary, address, body, relocations):
-    # RISC-V leaves can retain branch relocations in an archive, even though
-    # each branch target and its displacement stay inside the callable image.
+def relocate_riscv_branches(binary, address, body, relocations, rebase=lambda address: address):
+    # RISC-V archives can retain relocations for branches whose targets and
+    # displacements stay inside the callable image.
     out = bytearray(body)
     made = []
     # Each pair gives the source and instruction positions of one immediate bit.
@@ -92,7 +94,7 @@ def relocate_riscv_leaf(binary, address, body, relocations):
         offset = site - address
         if offset < 0 or offset + width > len(body):
             raise ValueError(f"{binary}: relocation crosses the reviewed image boundary")
-        destination = symbol_address(binary, symbol)
+        destination = rebase(symbol_address(binary, symbol))
         disp = destination - site
         if not address <= destination < address + len(body) or disp % 2 or not -(1 << (bits - 1)) <= disp < 1 << (bits - 1):
             raise ValueError(f"{binary}: invalid local branch target {symbol}")
@@ -115,6 +117,13 @@ def verify_calls(binary, address, body, isa, calls):
         elif isa == "x86_64" and 0 <= offset <= len(body) - 5 and body[offset] == 0xe8:
             displacement = int.from_bytes(body[offset + 1:offset + 5], "little", signed=True)
             destination = address + offset + 5 + displacement
+        elif isa == "riscv64" and offset % 2 == 0 and 0 <= offset <= len(body) - 4:
+            word = int.from_bytes(body[offset:offset + 4], "little")
+            if word & 0xfff != 0x0ef:
+                raise ValueError(f"{binary}: expected a direct JAL to the link register at {offset:#x}")
+            imm = ((word >> 31) << 20 | (word >> 12 & 0xff) << 12 |
+                   (word >> 20 & 1) << 11 | (word >> 21 & 0x3ff) << 1)
+            destination = address + offset + ((imm ^ (1 << 20)) - (1 << 20))
         else:
             raise ValueError(f"{binary}: unmodeled direct call at {offset:#x}")
         if destination != symbol_address(binary, symbol):
@@ -153,6 +162,40 @@ def relocate_x86_calls(binary, address, body, relocations, calls, os_name):
         out[offset + 1:offset + 5] = (destination - site - 4).to_bytes(4, "little", signed=True)
         applied.append({"site": hex(site), "type": kind, "destination": hex(destination)})
     return out, applied
+
+
+def relax_riscv_calls(binary, address, body, relocations, calls, expected):
+    pairs = sorted(record for record in relocations if record[1] == "R_RISCV_CALL_PLT")
+    if len(pairs) != len(calls):
+        raise ValueError(f"{binary}: unexpected RISC-V call relocation count")
+    remaining, checked, applied = list(relocations), [], []
+    for before, (site, kind, symbol) in enumerate(pairs):
+        offset = site - address
+        linked_offset = offset - 4 * before
+        relax = (site, "R_RISCV_RELAX", "*ABS*")
+        if (not 0 <= offset <= len(body) - 8 or (checked and site < checked[-1][0] + 8)
+                or calls.get(linked_offset) != symbol or relax not in remaining
+                or body[offset:offset + 8] != bytes.fromhex("97000000e7800000")):
+            raise ValueError(f"{binary}: unexpected AUIPC/JALR pair at {site:#x}")
+        remaining.remove((site, kind, symbol))
+        remaining.remove(relax)
+        checked.append((site, linked_offset))
+        applied.append({"site": hex(site), "type": kind, "destination": hex(symbol_address(binary, symbol)),
+                        "linkedOffset": linked_offset})
+
+    def rebase(location):
+        if any(site < location < site + 8 for site, _ in checked):
+            raise ValueError(f"{binary}: address at {location:#x} falls inside a relaxed call")
+        return location - 4 * sum(site + 8 <= location for site, _ in checked)
+
+    # Bind the raw archive's call relocation to the same symbol verified in
+    # the runner. Link-time alignment can change the external displacement.
+    out = bytearray(body)
+    for site, linked_offset in reversed(checked):
+        out[site - address:site - address + 8] = expected[linked_offset:linked_offset + 4]
+    rest = [(rebase(site), kind, symbol) for site, kind, symbol in remaining]
+    out, branches = relocate_riscv_branches(binary, address, out, rest, rebase)
+    return out, applied + branches
 
 
 def check_load_fixups(binary, address, size, executable_extent, os_name):
@@ -248,7 +291,7 @@ def relocate_riscv_data(binary, address, body, relocations, regions):
         destinations[site] = destination
         applied.append({"site": hex(slot), "type": "R_RISCV_PCREL_HI20/R_RISCV_PCREL_LO12_I",
                         "destination": hex(destination), "linkedDisplacement": displacement})
-    out, branches = relocate_riscv_leaf(binary, address, out, remaining)
+    out, branches = relocate_riscv_branches(binary, address, out, remaining)
     return out, applied + branches, destinations
 
 
@@ -307,23 +350,28 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
     (length, vma), = re.findall(rf"^\s*\d+ {section}\s+([0-9a-f]+) ([0-9a-f]+) TEXT$", section_headers, re.M)
     start, data = section_bytes(binary, section)
     offset = address - start
-    size = len(expected)
+    relaxed_calls = archive and isa == "riscv64" and calls
+    size = len(expected) + (4 * len(calls) if relaxed_calls else 0)
     extent = size if executable_extent is None else executable_extent
     if type(extent) is not int or extent < size:
         raise ValueError(f"{binary}: executable extent is shorter than the reviewed image")
     if start != int(vma, 16) or not 0 <= offset <= len(data) - extent or offset + extent > int(length, 16):
         raise ValueError(f"{binary}: {symbol} is outside the executable section")
-    body = data[offset:offset + len(expected)]
+    body = data[offset:offset + size]
     applied = []
     relocations = []
     archive_data = {}
     if archive:
         relocations = [(site + start, kind, target) for site, kind, target in archive_relocations(binary, section)]
-        in_body = [relocation for relocation in relocations if relocation_touches(*relocation, address, len(expected))]
-        if isa == "riscv64" and data_regions:
+        in_body = [relocation for relocation in relocations if relocation_touches(*relocation, address, size)]
+        if relaxed_calls:
+            if data_regions:
+                raise ValueError(f"{binary}: combined RISC-V call and data relocations need a reviewed mapping")
+            body, applied = relax_riscv_calls(binary, address, body, in_body, calls, expected)
+        elif isa == "riscv64" and data_regions:
             body, applied, archive_data = relocate_riscv_data(binary, address, body, in_body, data_regions)
         elif isa == "riscv64":
-            body, applied = relocate_riscv_leaf(binary, address, body, in_body)
+            body, applied = relocate_riscv_branches(binary, address, body, in_body)
         elif isa == "arm64" and calls:
             body, applied = relocate_arm64_calls(binary, address, body, in_body, calls)
         elif isa == "x86_64" and calls:
@@ -336,7 +384,8 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
         check_load_fixups(binary, address, size, extent, os_name)
     if body != expected:
         raise ValueError(f"{binary}: bytes at {symbol} differ from the reviewed Lean image")
-    verify_calls(binary, address, body, isa, calls)
+    if not relaxed_calls:
+        verify_calls(binary, address, body, isa, calls)
     record = {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
               "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
               "length": size, "localRelocations": applied}

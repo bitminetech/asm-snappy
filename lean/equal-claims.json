@@ -529,6 +529,55 @@
           "symbol": "_snappy_get_uncompressed_length"
         }
       }
+    },
+    {
+      "function": "snappy_get_uncompressed_length",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "GetUncompressedLength",
+      "expectedModule": "SnappyProofs.GetUncompressedLength.RISCV64Expected",
+      "expected": "Snappy.GetUncompressedLength.RISCV64.contract",
+      "proofModule": "SnappyProofs.GetUncompressedLength.RISCV64Equal",
+      "theorem": "RISCV64.snappy_get_uncompressed_length.equal",
+      "trustedModules": [
+        "SnappyProofs.GetUncompressedLength.Reference"
+      ],
+      "riscvModules": [
+        "SnappyProofs.GetUncompressedLength.RISCV64Call",
+        "SnappyProofs.GetUncompressedLength.RISCV64Image",
+        "SnappyProofs.GetUncompressedLength.RISCV64Fetched",
+        "SnappyProofs.GetUncompressedLength.RISCV64Stack",
+        "SnappyProofs.GetUncompressedLength.RISCV64Path",
+        "SnappyProofs.GetUncompressedLength.RISCV64Expected",
+        "SnappyProofs.GetUncompressedLength.RISCV64Cursor",
+        "SnappyProofs.GetUncompressedLength.RISCV64Prologue",
+        "SnappyProofs.GetUncompressedLength.RISCV64Transfers",
+        "SnappyProofs.GetUncompressedLength.RISCV64Frame",
+        "SnappyProofs.GetUncompressedLength.RISCV64Setup",
+        "SnappyProofs.GetUncompressedLength.RISCV64Invoke",
+        "SnappyProofs.GetUncompressedLength.RISCV64Result",
+        "SnappyProofs.RISCV64Control",
+        "SnappyProofs.GetUncompressedLength.RISCV64Status",
+        "SnappyProofs.GetUncompressedLength.RISCV64Publish",
+        "SnappyProofs.GetUncompressedLength.RISCV64Restore",
+        "SnappyProofs.GetUncompressedLength.RISCV64Complete",
+        "SnappyProofs.GetUncompressedLength.RISCV64Footprint",
+        "SnappyProofs.GetUncompressedLength.RISCV64Reference"
+      ],
+      "calls": [
+        {
+          "offset": 40,
+          "callee": "snappy_read_length"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-lp64d-core-wrapper-bytelist",
+          "symbol": "snappy_get_uncompressed_length",
+          "executableExtent": 76,
+          "linkedAlignment": 4
+        }
+      }
     }
   ]
 }

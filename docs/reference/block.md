@@ -233,6 +233,14 @@ snappy_get_uncompressed_length(compressed, length) -> status
   provides a 56-byte stack extent, including the two return addresses. The
   proof checks both the reader call and the final return to the caller.
 
+- The [RV64 LP64D contract](../../lean/Proofs/SnappyProofs/GetUncompressedLength/RISCV64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/GetUncompressedLength/RISCV64Equal.lean)
+  cover the Linux wrapper, including the linked Sail `JAL` to the checked reader.
+  The caller supplies 112 bytes of separate stack space. The proof covers up to
+  117 retired instructions, checks the public preamble trace and preservation
+  of the caller's registers, and verifies that a corrupt header leaves the
+  output unchanged.
+
 ## Function `snappy_uncompress`
 
 Uncompresses one Snappy block.
