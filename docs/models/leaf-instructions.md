@@ -40,8 +40,9 @@ linked runner. The ELF executable mapping, PE image base and executable text,
 or Mach-O executable segment gives the link address. The loader may apply a
 uniform slide. It must map those pages with the checked code bytes intact.
 The comparison applies reviewed in-image RISC-V branch relocations and
-ARM64 COFF direct-call relocations. It rejects unreviewed object relocations
-and loader fixups that can touch the function. For a recorded direct call, CI
+direct-call relocations in ARM64 COFF, x86-64 COFF, and x86-64 Mach-O. It
+rejects unreviewed object relocations and loader fixups that can touch the
+function. For a recorded direct call, CI
 verifies its destination against the exact loaded symbol for the previously
 checked callee and rejects circular proof dependencies. The external caller establishes the entry address and return
 continuation, machine features, and live memory grants specified by the

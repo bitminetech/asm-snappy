@@ -227,6 +227,12 @@ snappy_get_uncompressed_length(compressed, length) -> status
   the checked reader's entry conditions before calling it. It writes the
   length only on success and preserves the output on a corrupt header.
 
+- The [x86-64 contract](../../lean/Proofs/SnappyProofs/GetUncompressedLength/X86_64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/GetUncompressedLength/X86_64Equal.lean)
+  cover the System V core wrapper on Linux, Windows, and macOS. The caller
+  provides a 56-byte stack extent, including the two return addresses. The
+  proof checks both the reader call and the final return to the caller.
+
 ## Function `snappy_uncompress`
 
 Uncompresses one Snappy block.

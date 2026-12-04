@@ -4,7 +4,7 @@ namespace Snappy.GetUncompressedLength.X86_64
 
 open X86
 
-private def operand (base : GPR) (offset : Val) : Operand :=
+def prefixOperand (base : GPR) (offset : Val) : Operand :=
   .mem { base := some base, disp := offset }
 
 /-- The decoded wrapper entry through the local CALL, including the two
@@ -13,11 +13,11 @@ def beforeReadLength (s : Cpu) : Cpu :=
   let save := step ⟨.push .q (.reg .rbx), 1⟩ s
   let reserve := step ⟨.bin .sub .q (.reg .rsp) (.imm 32), 4⟩ save
   let output := step ⟨.mov .q (.reg .rbx) (.reg .rsi), 3⟩ reserve
-  let offset := step ⟨.mov .q (.reg .rax) (operand .rdi 8), 4⟩ output
+  let offset := step ⟨.mov .q (.reg .rax) (prefixOperand .rdi 8), 4⟩ output
   let payload := step ⟨.bin .add .q (.reg .rax) (.reg .rdi), 3⟩ offset
-  let spanBase := step ⟨.mov .q (operand .rsp 0) (.reg .rax), 4⟩ payload
-  let count := step ⟨.mov .q (.reg .rax) (operand .rdi 16), 4⟩ spanBase
-  let spanCount := step ⟨.mov .q (operand .rsp 8) (.reg .rax), 5⟩ count
+  let spanBase := step ⟨.mov .q (prefixOperand .rsp 0) (.reg .rax), 4⟩ payload
+  let count := step ⟨.mov .q (.reg .rax) (prefixOperand .rdi 16), 4⟩ spanBase
+  let spanCount := step ⟨.mov .q (prefixOperand .rsp 8) (.reg .rax), 5⟩ count
   let spanArgument := step ⟨.mov .q (.reg .rdi) (.reg .rsp), 3⟩ spanCount
   let resultArgument := step ⟨.lea .q .rsi { base := some .rsp, disp := 16 }, 5⟩ spanArgument
   step ⟨.call (.rel 0xfffffffffffff8e7), 5⟩ resultArgument
@@ -42,6 +42,6 @@ theorem beforeReadLength_effect (s : Cpu) (live : s.ms = none)
   simp [beforeReadLength, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand,
     Cpu.writeOperand, Cpu.push, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
     Cpu.readMem, Cpu.writeMem, Value.writeView, Flags.addResult, Flags.subResult, Regs.get,
-    Regs.set, operand, Ea.addr, Ea.offset, Size.bytes, BitVec.add_assoc, BitVec.sub_sub, target]
+    Regs.set, prefixOperand, Ea.addr, Ea.offset, Size.bytes, BitVec.add_assoc, BitVec.sub_sub, target]
 
 end Snappy.GetUncompressedLength.X86_64

@@ -496,6 +496,39 @@
           "linkedAlignment": 4
         }
       }
+    },
+    {
+      "function": "snappy_get_uncompressed_length",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "GetUncompressedLength",
+      "expectedModule": "SnappyProofs.GetUncompressedLength.X86_64Expected",
+      "expected": "Snappy.GetUncompressedLength.X86_64.contract",
+      "proofModule": "SnappyProofs.GetUncompressedLength.X86_64Equal",
+      "theorem": "X86_64.snappy_get_uncompressed_length.equal",
+      "trustedModules": [
+        "SnappyProofs.GetUncompressedLength.X86_64Footprint"
+      ],
+      "calls": [
+        {
+          "offset": 36,
+          "callee": "snappy_read_length"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-sysv-core-wrapper-bytelist",
+          "symbol": "snappy_get_uncompressed_length"
+        },
+        "windows": {
+          "abi": "windows-sysv-core-wrapper-bytelist",
+          "symbol": "snappy_get_uncompressed_length"
+        },
+        "macos": {
+          "abi": "macos-sysv-core-wrapper-bytelist",
+          "symbol": "_snappy_get_uncompressed_length"
+        }
+      }
     }
   ]
 }

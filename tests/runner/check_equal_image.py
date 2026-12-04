@@ -140,6 +140,21 @@ def relocate_arm64_calls(binary, address, body, relocations, calls):
     return out, made
 
 
+def relocate_x86_calls(binary, address, body, relocations, calls, os_name):
+    kind_for_os = {"windows": "IMAGE_REL_AMD64_REL32", "macos": "X86_64_RELOC_BRANCH"}
+    out, applied = bytearray(body), []
+    pending = dict(calls)
+    for site, kind, symbol in relocations:
+        offset = site - address - 1
+        if (kind != kind_for_os.get(os_name) or pending.pop(offset, None) != symbol
+                or not 0 <= offset <= len(body) - 5 or body[offset:offset + 5] != b"\xe8\0\0\0\0"):
+            raise ValueError(f"{binary}: unreviewed x86-64 call relocation at {site:#x}")
+        destination = symbol_address(binary, symbol)
+        out[offset + 1:offset + 5] = (destination - site - 4).to_bytes(4, "little", signed=True)
+        applied.append({"site": hex(site), "type": kind, "destination": hex(destination)})
+    return out, applied
+
+
 def check_load_fixups(binary, address, size, executable_extent, os_name):
     private = objdump(binary, "-p") if os_name != "macos" else ""
     if os_name == "linux":
@@ -311,6 +326,8 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
             body, applied = relocate_riscv_leaf(binary, address, body, in_body)
         elif isa == "arm64" and calls:
             body, applied = relocate_arm64_calls(binary, address, body, in_body, calls)
+        elif isa == "x86_64" and calls:
+            body, applied = relocate_x86_calls(binary, address, body, in_body, calls, os_name)
         elif isa == "x86_64" and os_name == "macos" and data_regions:
             body, applied = relocate_x86_data(binary, address, body, in_body, data_regions)
         elif in_body:

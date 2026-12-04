@@ -4,17 +4,17 @@ namespace Snappy.GetUncompressedLength.X86_64
 
 open X86
 
-private def operand (base : GPR) (offset : Val) : Operand := .mem { base := some base, disp := offset }
+def tailOperand (base : GPR) (offset : Val) : Operand := .mem { base := some base, disp := offset }
 
-private def testStatus : Instr := ⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩
-private def skipStore : Instr := ⟨.jcc .ne 8, 2⟩
-private def loadLength : Instr := ⟨.mov .q (.reg .rcx) (operand .rsp 16), 5⟩
-private def storeLength : Instr := ⟨.mov .q (operand .rbx 0) (.reg .rcx), 3⟩
-private def freeFrame : Instr := ⟨.bin .add .q (.reg .rsp) (.imm 32), 4⟩
-private def restoreRBX : Instr := ⟨.pop .q (.reg .rbx), 1⟩
-private def returnCaller : Instr := ⟨.ret, 1⟩
+def testStatus : Instr := ⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩
+def skipStore : Instr := ⟨.jcc .ne 8, 2⟩
+def loadLength : Instr := ⟨.mov .q (.reg .rcx) (tailOperand .rsp 16), 5⟩
+def storeLength : Instr := ⟨.mov .q (tailOperand .rbx 0) (.reg .rcx), 3⟩
+def freeFrame : Instr := ⟨.bin .add .q (.reg .rsp) (.imm 32), 4⟩
+def restoreRBX : Instr := ⟨.pop .q (.reg .rbx), 1⟩
+def returnCaller : Instr := ⟨.ret, 1⟩
 
-private theorem testStatus_effect (s : Cpu) (live : s.ms = none) :
+theorem testStatus_effect (s : Cpu) (live : s.ms = none) :
     step testStatus s = ((s.undefBit.2).setFlags
       (Flags.logic .q s.regs.rax s.undefBit.1 s.flags)).setRip (s.rip + 3#64) := by
   simp [testStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.getReg, Cpu.undefBit, Regs.get]
@@ -28,7 +28,7 @@ def afterReadLength (s : Cpu) : Cpu :=
   else branched
   step returnCaller (step restoreRBX (step freeFrame next))
 
-private theorem branch_effect (s : Cpu) (live : s.ms = none)
+theorem branch_effect (s : Cpu) (live : s.ms = none)
     (branchTarget : canonical (s.rip + 13#64) = true) :
     step skipStore (step testStatus s) =
       ((s.undefBit.2).setFlags (Flags.logic .q s.regs.rax s.undefBit.1 s.flags)).setRip
@@ -40,33 +40,33 @@ private theorem branch_effect (s : Cpu) (live : s.ms = none)
     BitVec.add_assoc, branchTarget]
   split <;> rfl
 
-private theorem loadLength_effect (s : Cpu) (live : s.ms = none) :
+theorem loadLength_effect (s : Cpu) (live : s.ms = none) :
     step loadLength s =
       (s.setReg .q .rcx (s.mem.readSize .q (s.regs.rsp + 16#64))).setRip (s.rip + 5#64) := by
   simp [loadLength, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.readMem,
-    operand, Ea.addr, Ea.offset, Regs.get]
+    tailOperand, Ea.addr, Ea.offset, Regs.get]
 
-private theorem storeLength_effect (s : Cpu) (live : s.ms = none) :
+theorem storeLength_effect (s : Cpu) (live : s.ms = none) :
     step storeLength s =
       (s.writeMem .q s.regs.rbx s.regs.rcx).setRip (s.rip + 3#64) := by
   simp [storeLength, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
-    operand, Ea.addr, Ea.offset, Regs.get]
+    tailOperand, Ea.addr, Ea.offset, Regs.get]
 
-private theorem freeFrame_effect (s : Cpu) (live : s.ms = none) :
+theorem freeFrame_effect (s : Cpu) (live : s.ms = none) :
     step freeFrame s =
       ((s.setFlags (Flags.add .q s.regs.rsp 32 s.flags)).setReg .q .rsp
         (s.regs.rsp + 32#64)).setRip (s.rip + 4#64) := by
   simp [freeFrame, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
     Cpu.getReg, Flags.addResult, Regs.get]
 
-private theorem restoreRBX_effect (s : Cpu) (live : s.ms = none) :
+theorem restoreRBX_effect (s : Cpu) (live : s.ms = none) :
     step restoreRBX s =
       ((s.setReg .q .rsp (s.regs.rsp + 8#64)).setReg .q .rbx
         (s.mem.readSize .q s.regs.rsp)).setRip (s.rip + 1#64) := by
   simp [restoreRBX, step, Cpu.stopped, live, Cpu.popValue, Cpu.readMem, Cpu.writeOperand,
     Regs.get, Size.bytes]
 
-private theorem returnCaller_effect (s : Cpu) (live : s.ms = none)
+theorem returnCaller_effect (s : Cpu) (live : s.ms = none)
     (address : canonical (s.mem.readSize .q s.regs.rsp) = true) :
     step returnCaller s =
       (s.setReg .q .rsp (s.regs.rsp + 8#64)).setRip (s.mem.readSize .q s.regs.rsp) := by
