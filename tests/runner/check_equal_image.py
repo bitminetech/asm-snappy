@@ -1,0 +1,192 @@
+"""Check the complete position-independent leaf image in each archive and runner."""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+
+
+instructions = runpy.run_path(str(Path(__file__).with_name("check_instruction_images.py")))
+objdump = instructions["objdump"]
+FORMATS = instructions["FORMATS"]
+ARCH = {
+    "x86_64": ("elf64-x86-64", "coff-x86-64", "mach-o 64-bit x86-64"),
+    "arm64": ("elf64-littleaarch64", "coff-arm64", "mach-o arm64"),
+    "riscv64": ("elf64-littleriscv",),
+}
+SYSTEMS = ("linux", "windows", "macos")
+
+
+def symbol_address(binary, symbol):
+    symbols = subprocess.check_output(["llvm-nm", "--defined-only", str(binary)], text=True)
+    addresses = re.findall(rf"^([0-9a-f]+) [Tt] {re.escape(symbol)}$", symbols, re.M)
+    address, = addresses
+    return int(address, 16)
+
+
+def section_bytes(binary, section):
+    output = objdump(binary, "-s", f"--section={section}")
+    dumps = re.split(r"^Contents of section .*:\n", output, flags=re.M)
+    _, dump = dumps
+    # The 35-character field contains up to four 4-byte groups, followed by
+    # the printable rendering. Decode the bytes without disassembling labels.
+    blocks = re.findall(r"^\s*([0-9a-f]+) ([0-9a-f ]{35})", dump, re.M)
+    start = int(blocks[0][0], 16)
+    data = bytearray()
+    for address, words in blocks:
+        if int(address, 16) != start + len(data):
+            raise ValueError(f"{binary}: noncontiguous {section}")
+        data.extend(bytes.fromhex(words))
+    return start, data
+
+
+def archive_relocations(binary, section):
+    blocks = objdump(binary, "-r").split(f"RELOCATION RECORDS FOR [{section}]:")
+    if len(blocks) > 2:
+        raise ValueError(f"{binary}: multiple relocation tables for {section}")
+    if len(blocks) == 1:
+        return []
+    values = re.findall(r"^([0-9a-f]+)\s+(\S+)\s+(\S+)\s*$",
+                        blocks[1].split("RELOCATION RECORDS FOR [")[0], re.M)
+    return [(int(offset, 16), kind, symbol) for offset, kind, symbol in values]
+
+
+def relocation_touches(site, kind, symbol, address, size):
+    if kind == "R_RISCV_ALIGN":
+        if not re.fullmatch(r"\*ABS\*\+0x[0-9a-f]+", symbol):
+            raise ValueError(f"unexpected alignment relocation value {symbol}")
+        width = int(symbol.split("+")[1], 16)
+    elif kind.startswith("R_RISCV_RVC_"):
+        width = 2
+    elif kind in ("R_RISCV_BRANCH", "R_RISCV_JAL"):
+        width = 4
+    else:
+        width = 16
+    return site + width > address and site < address + size
+
+
+def relocate_riscv_leaf(binary, address, body, relocations):
+    # RISC-V leaves can retain branch relocations in an archive, even though
+    # each branch target and its displacement stay inside the callable image.
+    out = bytearray(body)
+    made = []
+    # Each pair gives the source and instruction positions of one immediate bit.
+    layouts = {
+        "R_RISCV_BRANCH": (4, 13, [(12, 31), (11, 7)] +
+                           [(bit, bit + 20) for bit in range(5, 11)] +
+                           [(bit, bit + 7) for bit in range(1, 5)]),
+        "R_RISCV_JAL": (4, 21, [(20, 31), (11, 20)] +
+                        [(bit, bit) for bit in range(12, 20)] +
+                        [(bit, bit + 20) for bit in range(1, 11)]),
+        "R_RISCV_RVC_BRANCH": (2, 9, [(8, 12), (7, 6), (6, 5), (5, 2), (4, 11), (3, 10), (2, 4), (1, 3)]),
+        "R_RISCV_RVC_JUMP": (2, 12, [(11, 12), (10, 8), (9, 10), (8, 9), (7, 6), (6, 7),
+                                     (5, 2), (4, 11), (3, 5), (2, 4), (1, 3)]),
+    }
+    for site, kind, symbol in relocations:
+        if kind not in layouts:
+            raise ValueError(f"{binary}: unmodeled {kind} at {site:#x}")
+        width, bits, positions = layouts[kind]
+        offset = site - address
+        if offset < 0 or offset + width > len(body):
+            raise ValueError(f"{binary}: relocation crosses the reviewed image boundary")
+        destination = symbol_address(binary, symbol)
+        disp = destination - site
+        if not address <= destination < address + len(body) or disp % 2 or not -(1 << (bits - 1)) <= disp < 1 << (bits - 1):
+            raise ValueError(f"{binary}: invalid local branch target {symbol}")
+        word = int.from_bytes(out[offset:offset + width], "little")
+        for src, dst in positions:
+            word = (word & ~(1 << dst)) | ((disp >> src & 1) << dst)
+        out[offset:offset + width] = word.to_bytes(width, "little")
+        made.append({"site": hex(site), "type": kind, "destination": hex(destination)})
+    return out, made
+
+
+def check_load_fixups(binary, address, size, os_name):
+    private = objdump(binary, "-p") if os_name != "macos" else ""
+    if os_name == "linux":
+        reloc = subprocess.check_output(["llvm-readobj", "--relocations", "--expand-relocs", str(binary)], text=True)
+        offsets = re.findall(r"Offset: 0x([0-9A-Fa-f]+)", reloc)
+        bases = [int(offset, 16) for offset in offsets]
+        loads = re.findall(r"^\s*LOAD off\s+0x[0-9a-f]+ vaddr 0x([0-9a-f]+).*\n"
+                           r"\s*filesz 0x([0-9a-f]+) memsz 0x[0-9a-f]+ flags r-x$", private, re.M)
+        if sum(int(base, 16) <= address and address + size <= int(base, 16) + int(length, 16)
+               for base, length in loads) != 1:
+            raise ValueError(f"{binary}: image is outside the executable LOAD mapping")
+    elif os_name == "windows":
+        (preferred,) = re.findall(r"^ImageBase\s+([0-9a-f]+)$", private, re.M)
+        base = int(preferred, 16)
+        reloc = subprocess.check_output(["llvm-readobj", "--coff-basereloc", str(binary)], text=True)
+        bases = [base + int(offset, 16) for offset in re.findall(r"Address: 0x([0-9A-Fa-f]+)", reloc)]
+    else:
+        headers = objdump(binary, "--macho", "--private-headers")
+        (start, length), = re.findall(r"segname __TEXT\s+vmaddr (0x[0-9a-f]+).*?filesize (\d+)"
+                                      r"\s+maxprot r-x\s+initprot r-x", headers, re.S)
+        if not int(start, 16) <= address < address + size <= int(start, 16) + int(length):
+            raise ValueError(f"{binary}: image is outside the executable __TEXT mapping")
+        if "LC_DYLD_CHAINED_FIXUPS" in headers:
+            raise ValueError(f"{binary}: chained fixups require separate validation")
+        fixups = objdump(binary, "--macho", "--rebase", "--bind", "--weak-bind", "--lazy-bind")
+        bases = [int(value, 16) for value in re.findall(r"^__\S+\s+__\S+\s+(0x[0-9a-fA-F]+)", fixups, re.M)]
+    if any(address - 15 <= base < address + size for base in bases):
+        raise ValueError(f"{binary}: relocation or load fixup can touch the reviewed image")
+
+
+def verify(binary, symbol, expected, isa, os_name, archive):
+    format_name = ARCH[isa][SYSTEMS.index(os_name)]
+    section = "__text" if os_name == "macos" else ".text"
+    section_headers = objdump(binary, "-h")
+    if section_headers.count(f"file format {format_name}\n") != 1:
+        raise ValueError(f"{binary}: expected a single {format_name} image")
+    address = symbol_address(binary, symbol)
+    (length, vma), = re.findall(rf"^\s*\d+ {section}\s+([0-9a-f]+) ([0-9a-f]+) TEXT$", section_headers, re.M)
+    start, data = section_bytes(binary, section)
+    offset = address - start
+    if start != int(vma, 16) or not 0 <= offset <= len(data) - len(expected) or offset + len(expected) > int(length, 16):
+        raise ValueError(f"{binary}: {symbol} is outside the executable section")
+    body = data[offset:offset + len(expected)]
+    applied = []
+    if archive:
+        relocations = [(site + start, kind, symbol) for site, kind, symbol in archive_relocations(binary, section)
+                       if relocation_touches(site + start, kind, symbol, address, len(expected))]
+        if isa == "riscv64":
+            body, applied = relocate_riscv_leaf(binary, address, body, relocations)
+        elif relocations:
+            raise ValueError(f"{binary}: unmodeled archive relocation in {symbol}")
+    else:
+        check_load_fixups(binary, address, len(expected), os_name)
+    if body != expected:
+        raise ValueError(f"{binary}: bytes at {symbol} differ from the reviewed Lean image")
+    return {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
+            "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
+            "length": len(expected), "localRelocations": applied}
+
+
+def images(build, claim):
+    isa = claim["isa"]
+    expected = instructions["image_words"](claim["image"], *FORMATS[isa])
+    calls = build / f"linux-{isa}" / "calls.txt"
+    if any(row.split()[0] == claim["function"] for row in calls.read_text().splitlines() if row.strip()):
+        raise ValueError(f"{claim['function']}: a non-leaf entry requires linked callee proofs")
+    checked = {}
+    for os_name, profile in claim["profiles"].items():
+        directory = build / f"{os_name}-{isa}"
+        archive = directory / "libasm-snappy.a"
+        runner = directory / ("runner.exe" if os_name == "windows" else "runner")
+        symbol = profile["symbol"]
+        checked[f"{os_name}-{isa}"] = {
+            "profile": profile["abi"],
+            "loadMapping": "pc = linkedAddress + loader slide; instruction offsets unchanged",
+            "runner": verify(runner, symbol, expected, isa, os_name, False),
+            "archive": verify(archive, symbol, expected, isa, os_name, True),
+        }
+    return checked
+
+
+if __name__ == "__main__":
+    build = Path(sys.argv[1])
+    claims = json.loads(Path(sys.argv[2]).read_text())["claims"]
+    checked = [images(build, claim) for claim in claims]
+    print(json.dumps(checked))

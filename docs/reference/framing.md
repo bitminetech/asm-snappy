@@ -74,6 +74,17 @@ The count and argument addresses are public. The function may disclose the size 
 
 - [`SnappyReference.frameCompressSize`](../../lean/Reference/SnappyReference/Frame.lean)
 
+### Proof claims
+
+- ARM64 `equal` for Linux, Windows and macOS. The
+  [expected ARM64 core contract](../../lean/Proofs/SnappyProofs/FrameCompressSize/ARM64Expected.lean)
+  uses the [shared baseline](../../lean/Proofs/SnappyProofs/Baseline.lean).
+  The caller grants the header and the separate output cell through return.
+  The documented load mapping and the caller's continuation give the machine
+  entry and return boundary. The instruction timing profile uses AArch64
+  integer load, store, arithmetic, shifts and branches on the public count
+  and addresses.
+
 ## Function `snappy_frame_compress`
 
 Compresses bytes into a framed stream.

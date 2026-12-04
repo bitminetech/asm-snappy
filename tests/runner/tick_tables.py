@@ -2,7 +2,7 @@
 Write the tick table of every documented function into the Results section
 of its document (ARCHITECTURE.md section 10).
 
-Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR
+Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR [--receipt RECEIPT]
 Runs from the repo root.
 
 - RESULTS_DIR holds results-<os>-<isa>.txt: the runner output of each target.
@@ -14,10 +14,13 @@ An OS cell gets a tick when that target's runner printed PASS for the
 function. A function with no vectors of its own (an L0 helper) is tested
 through the functions that call it: it gets a tick when every L2 function
 that reaches it passed on that target. A missing results file leaves the
-cells of its target empty. The proof cells stay empty: CI checks no proofs.
+cells of its target empty. Proof cells require a receipt from the equal job of
+this CI run covering every supported OS for the function and ISA.
 """
 
+import argparse
 import glob
+import json
 import os
 import re
 import sys
@@ -97,15 +100,36 @@ def tick(function, role, os_name, isa, results_dir, graph, roles):
     return bool(tested_by) and tested_by <= ok
 
 
-def table(function, role, results_dir, graphs, roles):
+def checked_proofs(receipt_path):
+    if receipt_path is None:
+        return set()
+    with open(receipt_path, encoding="utf-8") as f:
+        receipt = json.load(f)
+    for name, env in (("candidate", "GITHUB_SHA"), ("expectedCommit", "SNAPPY_EXPECTED_COMMIT"),
+                      ("ciRun", "GITHUB_RUN_ID"), ("ciAttempt", "GITHUB_RUN_ATTEMPT")):
+        if not os.environ.get(env) or receipt[name] != os.environ[env]:
+            raise ValueError(f"equal receipt does not match {env}")
+    verified = set()
+    for record in receipt["checked"]:
+        function, isa = record["function"], record["isa"]
+        targets = {f"{system}-{isa}" for system, machine in SUPPORTED if machine == isa}
+        if not targets or record["proof"] != "equal" or set(record["artifacts"]) != targets:
+            raise ValueError(f"incomplete equal receipt for {isa}.{function}")
+        verified.add((function, isa))
+    return verified
+
+
+def table(function, role, results_dir, graphs, roles, proofs):
     lines = [f"### `{function}`", "", "| ISA | Linux | Windows | macOS | `equal` |", "|---|---|---|---|---|"]
     for isa, label in ISAS:
         cells = [TICK if tick(function, role, o, isa, results_dir, graphs[isa], roles) else "" for o in OSES]
-        lines.append("| " + " | ".join([label] + cells + [""]) + " |")
+        proof_tick = TICK if (function, isa) in proofs else ""
+        lines.append("| " + " | ".join([label] + cells + [proof_tick]) + " |")
     return "\n".join(lines)
 
 
-def main(results_dir, build_dir):
+def main(results_dir, build_dir, receipt_path):
+    proofs = checked_proofs(receipt_path)
     docs = documented()
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {isa: callers(build_dir, isa) for isa, _ in ISAS}
@@ -117,7 +141,7 @@ def main(results_dir, build_dir):
             sys.exit(f"{path}: no Results section")
         end = re.search(r"^## ", text[m.end():], re.M)
         rest = text[m.end() + end.start():] if end else ""
-        tables = "\n\n".join(table(f, r, results_dir, graphs, roles) for f, r in functions)
+        tables = "\n\n".join(table(f, r, results_dir, graphs, roles, proofs) for f, r in functions)
         new = text[: m.end()] + "\n" + MARKER + "\n\n" + tables + "\n" + ("\n" + rest if rest else "")
         if new != text:
             with open(path, "w", encoding="utf-8") as f:
@@ -126,6 +150,9 @@ def main(results_dir, build_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: tick_tables.py RESULTS_DIR BUILD_DIR")
-    main(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results")
+    parser.add_argument("build")
+    parser.add_argument("--receipt")
+    args = parser.parse_args()
+    main(args.results, args.build, args.receipt)

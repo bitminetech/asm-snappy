@@ -1,0 +1,19 @@
+{
+  "claims": [
+    {
+      "function": "snappy_frame_compress_size",
+      "isa": "arm64",
+      "proof": "equal",
+      "image": "FrameCompressSize",
+      "expectedModule": "SnappyProofs.FrameCompressSize.ARM64Expected",
+      "expected": "Snappy.FrameCompressSize.ARM64.expected",
+      "proofModule": "SnappyProofs.FrameCompressSize.ARM64Equal",
+      "theorem": "ARM64.snappy_frame_compress_size.equal",
+      "profiles": {
+        "linux": {"abi": "linux-aapcs64-core-leaf", "symbol": "snappy_frame_compress_size"},
+        "windows": {"abi": "windows-arm64-core-leaf", "symbol": "snappy_frame_compress_size"},
+        "macos": {"abi": "macos-arm64-core-leaf", "symbol": "_snappy_frame_compress_size"}
+      }
+    }
+  ]
+}

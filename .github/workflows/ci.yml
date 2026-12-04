@@ -171,6 +171,11 @@ jobs:
         with:
           name: results-macos-${{ matrix.isa }}
           path: results-macos-${{ matrix.isa }}.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: linked-macos-${{ matrix.isa }}
+          path: build/macos-${{ matrix.isa }}/runner
+          if-no-files-found: error
       - name: Bench
         run: |
           set -o pipefail
@@ -180,11 +185,53 @@ jobs:
           name: bench-macos-${{ matrix.isa }}
           path: bench-macos-${{ matrix.isa }}.txt
 
+  equal:
+    needs: [build, linux, windows, macos]
+    if: vars.SNAPPY_EXPECTED_COMMIT != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      SNAPPY_EXPECTED_COMMIT: ${{ vars.SNAPPY_EXPECTED_COMMIT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: linked-macos-arm64, path: build/macos-arm64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: linked-macos-x86_64, path: build/macos-x86_64 }
+      - name: Check out the independently selected revision
+        run: |
+          [[ "$SNAPPY_EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/snappy-expected"
+          git -C "$RUNNER_TEMP/snappy-expected" checkout --quiet --detach "$SNAPPY_EXPECTED_COMMIT"
+      - name: Install pinned Lean and Lake
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst
+          echo "2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check statement, axioms, fresh kernel and linked images
+        run: |
+          python3 -I "$RUNNER_TEMP/snappy-expected/tests/runner/check_equal.py" \
+            --candidate "$GITHUB_WORKSPACE" --trusted "$RUNNER_TEMP/snappy-expected" \
+            --revision "$SNAPPY_EXPECTED_COMMIT" --commit "$GITHUB_SHA" \
+            --build "$GITHUB_WORKSPACE/build" --output "$RUNNER_TEMP/equal-receipt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: equal-receipt
+          path: ${{ runner.temp }}/equal-receipt.json
+          if-no-files-found: error
+
   # Write the tick tables into docs/reference/ from the results of every target.
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [build, lean-reference, linux, windows, macos]
+    needs: [build, lean-reference, linux, windows, macos, equal]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -198,8 +245,18 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: build, path: build }
+      - if: needs.equal.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: equal-receipt, path: proof-results }
       - name: Write the tick tables
-        run: python3 -I tests/runner/tick_tables.py results build
+        env:
+          SNAPPY_EXPECTED_COMMIT: ${{ vars.SNAPPY_EXPECTED_COMMIT }}
+        run: |
+          args=()
+          if [[ -f proof-results/equal-receipt.json ]]; then
+            args+=(--receipt proof-results/equal-receipt.json)
+          fi
+          python3 -I tests/runner/tick_tables.py results build "${args[@]}"
       - name: Write the verification heatmap
         run: python3 -I tests/runner/heatmap.py
       - name: Write the README panels
