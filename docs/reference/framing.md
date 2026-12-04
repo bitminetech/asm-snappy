@@ -154,6 +154,9 @@ snappy_frame_compress(input, scratch, framed) -> status
 - Symbol: `snappy_frame_compress` (`_snappy_frame_compress` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `input`, `scratch`, `framed`.
+- The verified Linux RISC-V profile uses lower-half userspace mappings with
+  end addresses at or below `2^56` for code, the CRC table, the stack, and
+  the argument buffers.
 
 ### Reference
 
