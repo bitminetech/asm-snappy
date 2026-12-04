@@ -256,6 +256,14 @@ addresses. Previous output and stack contents may vary.
   separate 144-byte stack frame, and a valid return link. For `n` framed bytes
   and requested length `l`, the modeled instruction bound is
   `64 + (6*l + 700)*n + 14*l`.
+- x86-64 `equal` for Linux, Windows and macOS. The
+  [expected core contract](../../lean/Proofs/SnappyProofs/FrameUncompress/X86_64Expected.lean)
+  covers the linked 567-byte System V AMD64 core and its length reader, block
+  decoder, and CRC-32C calls. The caller maps the declared memory spans in the
+  lower canonical address range below `2^47`, supplies the 120-byte stack
+  area, and sets the direction flag to zero as required by the core ABI.
+  For `n` framed bytes and requested length `l`, the modeled instruction
+  bound is `72 + 780*n + 19*l`.
 
 ## Function `snappy_crc32c`
 

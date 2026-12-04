@@ -988,6 +988,48 @@
       }
     },
     {
+      "function": "snappy_frame_uncompress",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "FrameUncompressX86",
+      "expectedModule": "SnappyProofs.FrameUncompress.X86_64Expected",
+      "expected": "Snappy.FrameUncompress.X86_64.expected",
+      "proofModule": "SnappyProofs.FrameUncompress.X86_64Equal",
+      "theorem": "Snappy.FrameUncompress.X86_64.equal",
+      "trustedModules": [
+        "SnappyProofs.FrameUncompress.X86_64Functional",
+        "SnappyProofs.FrameUncompress.X86_64Outcome"
+      ],
+      "calls": [
+        {
+          "offset": 316,
+          "callee": "snappy_read_length"
+        },
+        {
+          "offset": 399,
+          "callee": "snappy_uncompress_block"
+        },
+        {
+          "offset": 417,
+          "callee": "snappy_crc32c"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-frame-wrapper",
+          "symbol": "snappy_frame_uncompress"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-frame-wrapper",
+          "symbol": "snappy_frame_uncompress"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-frame-wrapper",
+          "symbol": "_snappy_frame_uncompress"
+        }
+      }
+    },
+    {
       "function": "snappy_frame_compress",
       "isa": "x86_64",
       "proof": "equal",

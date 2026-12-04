@@ -111,7 +111,7 @@ theorem readOtherWord (memory : Mem) {reader writer value : Val} (apart : WordDi
     (memory.writeSize .q writer value).readSize .q reader = memory.readSize .q reader :=
   readWordOfBytes fun i within => readAfterStore _ _ _ _ _ (apart i within)
 
-private theorem readWordBits (m : Mem) : ∀ (n : Nat) (a value : Val),
+theorem readWordBits (m : Mem) : ∀ (n : Nat) (a value : Val),
     (∀ k < n, m.read (a + BitVec.ofNat 64 k) = (value >>> (8 * k)).setWidth 8) →
     ∀ i, (m.readN a n).getLsbD i = (decide (i < 8 * n) && value.getLsbD i)
   | 0, _, _, _, _ => by simp [Mem.readN]

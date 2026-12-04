@@ -27,6 +27,8 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
   includes the direct calls to the verified CRC-32C and block encoder images.
 - The [x86-64 framed compressor image](../../lean/Models/SnappyModels/FrameCompressX86.lean)
   includes direct calls to the verified CRC-32C and block encoder images.
+- The [x86-64 framed decoder image](../../lean/Models/SnappyModels/FrameUncompressX86.lean)
+  includes direct calls to the length reader, block decoder, and CRC-32C images.
 
 ## Assumptions
 
