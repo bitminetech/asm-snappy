@@ -179,7 +179,7 @@ private theorem span_word_region (base : Address) {after lane : Nat} (valid : af
   refine ⟨after + lane, valid, ?_⟩
   rw [BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem restricted_coordinates (initial : State) :
+theorem restricted_coordinates (initial : State) :
     sourceBase (restrictedState initial) = sourceBase initial ∧ sourceSize (restrictedState initial) = sourceSize initial ∧
     outputBase (restrictedState initial) = outputBase initial ∧ outputSize (restrictedState initial) = outputSize initial := by
   have sourceStart := restricted_span_word (initial := initial) (sourceSpan initial)

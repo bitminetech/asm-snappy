@@ -329,10 +329,22 @@ theorem equal_control_effect {base : Address} {site : Nat} {left right : State} 
     | none => exact computed_agrees left right width dst value none same.pc same.flags
     | some bits => exact computed_agrees left right width dst value (some bits) same.pc same.flags
   case bitfield width op dst source rotation mask =>
-    have dstEq := read_width_eq (inputs dst (by simp [controlInputs])) width
-    have sourceEq := read_width_eq (inputs source (by simp [controlInputs])) width
-    simp only [Program.evalInst, execInstWithSvc, execBitfield, dstEq, sourceEq, writesReg, payloadDest, ite_self]
-    exact computed_agrees left right width dst _ none same.pc same.flags
+    cases op
+    case BFM =>
+      have dstEq := read_width_eq (inputs dst (by simp [controlInputs])) width
+      have sourceEq := read_width_eq (inputs source (by simp [controlInputs])) width
+      simp only [Program.evalInst, execInstWithSvc, execBitfield, dstEq, sourceEq, writesReg, payloadDest, ite_self]
+      exact computed_agrees left right width dst _ none same.pc same.flags
+    case SBFM =>
+      have sourceEq := read_width_eq (inputs source (by simp [controlInputs])) width
+      simp only [Program.evalInst, execInstWithSvc, execBitfield, sourceEq, writesReg, payloadDest, ite_self]
+      exact computed_agrees left right width dst
+        (evalBitfield width .SBFM 0 (right.readReg width source) rotation mask) none same.pc same.flags
+    case UBFM =>
+      have sourceEq := read_width_eq (inputs source (by simp [controlInputs])) width
+      simp only [Program.evalInst, execInstWithSvc, execBitfield, sourceEq, writesReg, payloadDest, ite_self]
+      exact computed_agrees left right width dst
+        (evalBitfield width .UBFM 0 (right.readReg width source) rotation mask) none same.pc same.flags
   case dataProc2 width op dst lhs rhs =>
     have lhsEq := read_width_eq (inputs lhs (by simp [controlInputs])) width
     have rhsEq := read_width_eq (inputs rhs (by simp [controlInputs])) width

@@ -4,20 +4,120 @@ namespace Snappy.UncompressBlock.ARM64
 
 open Arm64
 
-/-- Registers x11 and x12 contain private literal or copy values only while
-their contents are dead to control and address calculation. These are the
-instruction sites where those registers instead hold live public metadata. -/
-def liveEleven : List Nat :=
-  [17, 22, 23, 29, 32, 54, 59, 60, 61, 65, 70, 73, 76, 77, 78, 79, 80, 81, 82,
-    83, 84, 85, 86, 87, 88]
+/-- Integer registers whose current values can affect a later address or
+control decision before being overwritten. The checker below validates
+the register sets and every successor in the decoded image. -/
+private def liveRegisters : List (List Reg) := [
+  [.gpr 0#5, .gpr 1#5, .gpr 30#5, .xzr],
+  [.gpr 1#5, .gpr 2#5, .gpr 3#5, .gpr 30#5, .xzr],
+  [.gpr 1#5, .gpr 2#5, .gpr 3#5, .gpr 30#5, .xzr],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 30#5, .xzr],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 30#5, .xzr],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 8#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 10#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 12#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 11#5, .gpr 12#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 11#5, .gpr 12#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 12#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 12#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 12#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 8#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 8#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 7#5, .gpr 8#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 8#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 8#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 8#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 10#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 2#5, .gpr 3#5, .gpr 4#5, .gpr 5#5, .gpr 6#5, .gpr 9#5, .gpr 11#5, .gpr 30#5],
+  [.gpr 5#5, .gpr 6#5, .gpr 30#5],
+  [.gpr 30#5],
+  [.gpr 30#5],
+  [.gpr 30#5],
+  [.gpr 30#5],
+  [.gpr 30#5]
+]
 
-def liveTwelve : List Nat := [21, 22, 23, 24, 25, 26]
+private def liveAt (index : Nat) : List Reg := liveRegisters[index]?.getD []
 
-def controlLive (index : Nat) (register : Reg) : Bool :=
-  match register with
-  | .gpr r => if r == 11#5 then liveEleven.contains index
-    else if r == 12#5 then liveTwelve.contains index else true
-  | .sp | .xzr => true
+def controlLive (index : Nat) (register : Reg) : Bool := (liveAt index).any (fun r => decide (r = register))
+
+private theorem controlLive_mem {index : Nat} {register : Reg} :
+    controlLive index register = true ↔ register ∈ liveAt index := by
+  unfold controlLive
+  simp only [List.any_eq_true, decide_eq_true_eq]
+  exact ⟨fun ⟨r, member, equal⟩ => equal ▸ member, fun h => ⟨register, h, rfl⟩⟩
+
+theorem entryControlLive (reg : Reg) (live : controlLive 0 reg = true) :
+    reg ∈ [.x0, .x1, .lr, .xzr] := by
+  exact controlLive_mem.mp live
 
 def payloadLoad (index : Nat) : Bool := [36, 41, 80, 85].contains index
 
@@ -40,7 +140,8 @@ def controlInputs : Instr → List Reg
     .dataProc2 _ _ _ left right => [left, right]
   | .moveWide _ .MOVK dest _ _ => [dest]
   | .moveWide _ _ _ _ _ => []
-  | .bitfield _ _ dest source _ _ => [dest, source]
+  | .bitfield _ .BFM dest source _ _ => [dest, source]
+  | .bitfield _ _ _ source _ _ => [source]
   | .ldr _ _ _ _ address | .ldp _ _ _ _ address | .str _ _ address => addressRegs address
   | _ => []
 
@@ -72,40 +173,26 @@ theorem image_control_inputs {index : Nat} {instruction : Instr}
 
 private theorem image_inherited_check :
     ∀ site : Fin 95, ((decoded site.val).map (fun instruction => (successors site.val).all fun next =>
-      [Reg.gpr 11#5, .gpr 12#5].all fun reg =>
-        !(controlLive next reg && !(writesReg instruction).any (fun written => decide (reg = written))) || controlLive site.val reg)).getD false =
+      (liveAt next).all fun reg =>
+        (writesReg instruction).any (fun written => decide (reg = written)) || controlLive site.val reg)).getD false =
       true := by
   decide +kernel
-
-private theorem image_inherited_temps {index next : Nat} {instruction : Instr} {reg : Reg}
-    (inside : index < 95) (code : decoded index = some instruction) (edge : next ∈ successors index)
-    (temporary : reg ∈ [Reg.gpr 11#5, .gpr 12#5]) (needed : controlLive next reg = true)
-    (unchanged : reg ∉ writesReg instruction) :
-    controlLive index reg = true := by
-  have checked := image_inherited_check ⟨index, inside⟩
-  simp only [code, Option.map_some, Option.getD_some, List.all_eq_true] at checked
-  have notWritten : (writesReg instruction).any (fun written => decide (reg = written)) = false := by
-    apply Bool.eq_false_iff.mpr
-    intro any
-    obtain ⟨written, occurrence, equal⟩ := List.any_eq_true.mp any
-    exact unchanged ((of_decide_eq_true equal).symm ▸ occurrence)
-  simpa [needed, notWritten] using checked next edge reg temporary
 
 theorem image_inherited_control {index next : Nat} {instruction : Instr}
     (inside : index < 95) (code : decoded index = some instruction)
     (edge : next ∈ successors index) (register : Reg)
     (needed : controlLive next register = true) (unchanged : register ∉ writesReg instruction) :
     controlLive index register = true := by
-  rcases register with n | _ | _
-  · by_cases eleven : n = 11#5
-    · subst n
-      exact image_inherited_temps inside code edge (by simp) needed unchanged
-    · by_cases twelve : n = 12#5
-      · subst n
-        exact image_inherited_temps inside code edge (by simp) needed unchanged
-      · simp [controlLive, eleven, twelve]
-  · rfl
-  · rfl
+  have checked := image_inherited_check ⟨index, inside⟩
+  simp only [code, Option.map_some, Option.getD_some, List.all_eq_true] at checked
+  have used : register ∈ liveAt next := controlLive_mem.mp needed
+  have stay := checked next edge register used
+  have notWritten : (writesReg instruction).any (fun written => decide (register = written)) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro any
+    obtain ⟨written, occurrence, equal⟩ := List.any_eq_true.mp any
+    exact unchanged ((of_decide_eq_true equal).symm ▸ occurrence)
+  simpa only [notWritten, Bool.false_or] using stay
 
 private theorem image_payload_dead_check :
     ∀ site : Fin 95, ((decoded site.val).map (fun instruction =>

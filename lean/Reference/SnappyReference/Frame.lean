@@ -20,7 +20,8 @@ def crc32c (input : ByteArray) : Nat := (maskedCrc input).toNat
 def frameEncoding (input stream : ByteArray) : Prop :=
   stream.size ≤ frameBound input.size ∧ decodeFrames stream = .ok input
 
-private def frameRefusal : FrameError → Refusal
+/-- Translate EthLib frame errors to the native Snappy status classes. -/
+def frameRefusal : FrameError → Refusal
   | .missingStreamIdentifier _ | .badStreamIdentifier _ => .streamIdentifier
   | .headerTruncated _ | .chunkPastEnd .. => .truncated
   | .checksumTruncated _ | .chunkTooLarge _ => .chunkLength
@@ -28,7 +29,8 @@ private def frameRefusal : FrameError → Refusal
   | .block _ => .corrupt
   | .reservedUnskippable _ => .unskippableChunk
 
-private def readDataLength (type : UInt8) (body : List UInt8) : Except Refusal Nat :=
+/-- The length check used before decoding or verifying a frame chunk. -/
+def readDataLength (type : UInt8) (body : List UInt8) : Except Refusal Nat :=
   if type == compressedType || type == uncompressedType then
     if body.length < 4 then .error .chunkLength
     else if type == compressedType then
@@ -37,7 +39,7 @@ private def readDataLength (type : UInt8) (body : List UInt8) : Except Refusal N
   else .ok 0
 
 /-- Read an exact amount. Keep the ABI's refusal order and stop before the next chunk. -/
-private def readFrameChunks (need : Nat) (first : Bool) (bytes : List UInt8)
+def readFrameChunks (need : Nat) (first : Bool) (bytes : List UInt8)
     (output : ByteArray) (consumed : Nat) : Nat → Except Refusal (ByteArray × Nat)
   | 0 => if need == 0 then .ok (output, consumed) else .error .truncated
   | fuel + 1 =>

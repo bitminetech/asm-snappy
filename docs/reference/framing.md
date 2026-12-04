@@ -222,6 +222,12 @@ snappy_frame_uncompress(framed, length, uncompressed, consumed) -> status
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
+### Public data
+
+The framed bytes, requested length, output capacity, argument addresses, stack
+address, and return link are public. The framed bytes determine the CRC table
+addresses. Previous output and stack contents may vary.
+
 ### Limits
 
 - `uncompressed`: 24 + `length` bytes.
@@ -237,6 +243,16 @@ snappy_frame_uncompress(framed, length, uncompressed, consumed) -> status
 ### Reference
 
 - [`SnappyReference.frameUncompress`](../../lean/Reference/SnappyReference/Frame.lean)
+
+### Proof claims
+
+- ARM64 `equal` for Linux, Windows and macOS. The
+  [expected core contract](../../lean/Proofs/SnappyProofs/FrameUncompress/ARM64Expected.lean)
+  uses the linked 576-byte wrapper and the checked length reader, block decoder,
+  and CRC-32C contracts. The caller supplies the declared mapped spans, a
+  separate 144-byte stack frame, and a valid return link. For `n` framed bytes
+  and requested length `l`, the modeled instruction bound is
+  `64 + (6*l + 700)*n + 14*l`.
 
 ## Function `snappy_crc32c`
 
