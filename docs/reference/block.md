@@ -218,6 +218,15 @@ snappy_get_uncompressed_length(compressed, length) -> status
 
 - [`SnappyReference.getUncompressedLength`](../../lean/Reference/SnappyReference/Block.lean)
 
+### Equal proof
+
+- The [ARM64 contract](../../lean/Proofs/SnappyProofs/GetUncompressedLength/ARM64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/GetUncompressedLength/ARM64Equal.lean)
+  cover the linked core wrapper. The trusted caller provides the ByteList and
+  output grants and 128 bytes of separate stack space. The wrapper establishes
+  the checked reader's entry conditions before calling it. It writes the
+  length only on success and preserves the output on a corrupt header.
+
 ## Function `snappy_uncompress`
 
 Uncompresses one Snappy block.

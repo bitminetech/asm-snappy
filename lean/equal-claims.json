@@ -394,6 +394,9 @@
       "expected": "Snappy.UncompressBlock.ARM64.expected",
       "proofModule": "SnappyProofs.UncompressBlock.ARM64Equal",
       "theorem": "ARM64.snappy_uncompress_block.equal",
+      "trustedModules": [
+        "SnappyProofs.UncompressBlock.ARM64MetadataTrace"
+      ],
       "profiles": {
         "linux": {
           "abi": "linux-aapcs64-core-leaf-spans",
@@ -406,6 +409,39 @@
         "macos": {
           "abi": "macos-aapcs64-core-leaf-spans",
           "symbol": "snappy_uncompress_block"
+        }
+      }
+    },
+    {
+      "function": "snappy_get_uncompressed_length",
+      "isa": "arm64",
+      "proof": "equal",
+      "image": "GetUncompressedLength",
+      "expectedModule": "SnappyProofs.GetUncompressedLength.ARM64Expected",
+      "expected": "Snappy.GetUncompressedLength.ARM64.contract",
+      "proofModule": "SnappyProofs.GetUncompressedLength.ARM64Equal",
+      "theorem": "ARM64.snappy_get_uncompressed_length.equal",
+      "trustedModules": [
+        "SnappyProofs.GetUncompressedLength.ARM64Footprint"
+      ],
+      "calls": [
+        {
+          "offset": 56,
+          "callee": "snappy_read_length"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-aapcs64-core-wrapper-bytelist",
+          "symbol": "snappy_get_uncompressed_length"
+        },
+        "windows": {
+          "abi": "windows-aapcs64-core-wrapper-bytelist",
+          "symbol": "snappy_get_uncompressed_length"
+        },
+        "macos": {
+          "abi": "macos-aapcs64-core-wrapper-bytelist",
+          "symbol": "_snappy_get_uncompressed_length"
         }
       }
     }
