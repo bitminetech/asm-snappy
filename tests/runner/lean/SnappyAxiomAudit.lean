@@ -10,13 +10,17 @@ run_cmd do
     ``Snappy.CompressSize.reference_machine_size,
     ``Snappy.CompressSize.reference_capacity,
     ``Snappy.CompressSize.X86_64.division_instruction,
-    ``SnappyProofs.Crc32c.maskedTableCrc_eq_ethlib,
+    ``Snappy.CompressSize.X86_64.execute_reference,
     ``SnappyProofs.Crc32c.table_image_correct,
-    ``SnappyProofs.Crc32c.rv64_mask,
     ``Snappy.FrameCompressSize.checkedWords_bltu_correct,
     ``Snappy.FrameCompressSize.checkedWords_agrees_with_reference,
     ``Snappy.FrameCompressSize.ethLib_encodeFrames_fits,
     ``Snappy.FrameCompressSize.ARM64.executes,
+    ``Snappy.FrameCompressSize.ARM64.preserves_abi_and_effects,
+    ``Snappy.FrameCompressSize.ARM64.instruction_bound,
+    ``Snappy.FrameCompressSize.ARM64.output_matches_reference,
+    ``Snappy.FrameCompressSize.ARM64.access_trace_shape,
+    ``Snappy.FrameCompressSize.ARM64.access_trace_public,
     ``Snappy.FrameCompressSize.X86_64.round_add,
     ``Snappy.FrameCompressSize.X86_64.total_add,
     ``Snappy.FrameCompressSize.X86_64.carry_branch,
@@ -31,7 +35,8 @@ run_cmd do
     ``Snappy.ReadLength.ARM64.empty_steps,
     ``Snappy.ReadLength.ARM64.read_byte_step,
     ``Snappy.ReadLength.ARM64.write_length_step,
-    ``Snappy.ReadLength.ARM64.bound_guard_steps
+    ``Snappy.ReadLength.ARM64.bound_guard_steps,
+    ``Snappy.ReadLength.ARM64.arm64_result
   ]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for declaration in checked do

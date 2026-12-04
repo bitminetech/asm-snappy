@@ -8,4 +8,4 @@ import SnappyProofs.FrameCompressSize.X86_64
 import SnappyProofs.GetUncompressedLength.X86_64Prefix
 import SnappyProofs.GetUncompressedLength.X86_64Reference
 import SnappyProofs.ReadLength
-import SnappyProofs.ReadLength.ARM64Prefix
+import SnappyProofs.ReadLength.ARM64

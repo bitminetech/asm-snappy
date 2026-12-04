@@ -39,4 +39,44 @@ theorem carry_branch (state : Cpu) (displacement : Val) (running : state.ms = no
   · simp [step, Cpu.stopped, running, Op.lockIllegal, Cc.eval, Cpu.setRipChecked, carrySet, validTarget]
   · simp [step, Cpu.stopped, running, Op.lockIllegal, Cc.eval, Cpu.setRip, carrySet]
 
+
+/-- The decoded SHR computes the number of chunks from the rounded count. -/
+theorem shift_chunks (state : Cpu) (running : state.ms = none) :
+    let out := step ⟨.shift .shr .q (.reg .rcx) (.imm8 16), 4⟩ state
+    out.regs.rcx = state.regs.rcx >>> 16 ∧ out.regs.rax = state.regs.rax ∧
+      out.rip = state.rip + 4 ∧ out.mem = state.mem ∧ out.ms = none := by
+  have count : Flags.shiftCount .q 16#8 = 16 := rfl
+  simp [step, Cpu.stopped, running, count, Cpu.undefBit, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Regs.get, Regs.set]
+
+private theorem mul_eight (x : Val) : x * 8#64 = x <<< 3 := by
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_mul, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+
+/-- The decoded LEA adds the fixed overhead to eight bytes per chunk. -/
+theorem chunk_overhead (state : Cpu) (running : state.ms = none) :
+    let out := step ⟨.lea .q .rcx { index := some .rcx, scale := .s8, disp := 34 }, 8⟩ state
+    out.regs.rcx = (state.regs.rcx <<< 3) + 34 ∧ out.regs.rax = state.regs.rax ∧
+      out.rip = state.rip + 8 ∧ out.mem = state.mem ∧ out.ms = none := by
+  simp [step, Cpu.stopped, running, Cpu.setReg, Cpu.setRip, Regs.get, Regs.set, Ea.offset,
+    Scale.toVal, mul_eight]
+
+/-- The output instruction writes exactly the u64 to the address in RSI. -/
+theorem write_result (state : Cpu) (running : state.ms = none) :
+    let out := step ⟨.mov .q (.mem { base := some .rsi }) (.reg .rax), 3⟩ state
+    out.mem = state.mem.writeSize .q state.regs.rsi state.regs.rax ∧
+      out.regs = state.regs ∧ out.rip = state.rip + 3 ∧ out.ms = none := by
+  simp [step, Cpu.stopped, running, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset]
+
+/-- RET consumes the one caller return word and preserves memory. -/
+theorem return_to_caller (state : Cpu) (running : state.ms = none)
+    (validReturn : canonical (state.mem.readSize .q state.regs.rsp) = true) :
+    let out := step ⟨.ret, 1⟩ state
+    out.rip = state.mem.readSize .q state.regs.rsp ∧
+      out.regs = { state.regs with rsp := state.regs.rsp + 8 } ∧
+      out.mem = state.mem ∧ out.ms = none := by
+  simp [step, Cpu.stopped, running, Op.lockIllegal, Cpu.readMem, Cpu.setReg, Regs.get,
+    Regs.set, validReturn]
+
 end Snappy.FrameCompressSize.X86_64

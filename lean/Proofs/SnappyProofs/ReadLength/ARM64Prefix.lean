@@ -5,7 +5,7 @@ namespace Snappy.ReadLength.ARM64
 
 open Arm64
 
-private theorem stepAt {base : Addr} {s : State} {index : Fin Image.arm64Words.length}
+theorem stepAt {base : Addr} {s : State} {index : Fin Image.arm64Words.length}
     {inst : Instr}
     (loaded : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
@@ -67,7 +67,6 @@ theorem enter_steps {base : Addr} {s : State}
       (by decide +kernel)
   exact .step ls (.step c4 (.step c5 (.step c6 (.refl _))))
 
-
 private def cmpCount : Instr := .addSubShift .W64 .SUBS .xzr .x6 .x3 .LSL 0
 
 private def branchCorrupt : Instr := .bCond .CS 0x44#64
@@ -78,7 +77,6 @@ private def returnLink : Instr := .ret .lr
 
 private def compareAtEntry (base : Addr) (s : State) : State :=
   (program base).evalInst cmpCount (enter s)
-
 
 /-- A 64-bit subtraction sets carry precisely when no unsigned borrow is
 needed. The loop uses this flag to compare the offset and span length. -/
@@ -154,7 +152,6 @@ theorem empty_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
   refine ⟨returned, compose entered (.step comparedStep (.step branchStep (.step markStep
     (.step retStep (.refl _))))), rfl, rfl, rfl, rfl, running⟩
 
-
 private def loadByte : Instr := .ldr .W32 .B8 false .x7 (.RegOffset .x2 .x6 .UXTX 0)
 
 def byteAddress (s : State) : Addr := s.readReg64 .x2 + s.readReg64 .x6
@@ -175,7 +172,6 @@ theorem read_byte_step {base : Addr} {s : State} (loaded : HasImage base s.mem)
       AddrMode.baseReg, Reg.x2, evalAddrMode, MemWidth.bytes, extendVal, readByte, byteAddress,
       permission, Memory.readSized]
   rwa [evaluated] at step
-
 
 private def storeLength : Instr := .stp .W64 .x4 .x6 (.Offset .x1 0)
 
@@ -199,14 +195,10 @@ theorem write_length_step {base : Addr} {s : State} (loaded : HasImage base s.me
       Memory.writeSized]
   rwa [evaluated] at step
 
-
-/-- Before any header-byte access, the unsigned comparison checks that the
-offset is strictly inside the span. The two instructions preserve memory. -/
-theorem bound_guard_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
+theorem span_guard_frame_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + 16#64) :
     ∃ after, Steps (program base) s after ∧ after.mem = s.mem ∧
-      after.status = .Running ∧ after.readReg64 .x2 = s.readReg64 .x2 ∧
-      after.readReg64 .x6 = s.readReg64 .x6 ∧
+      after.status = .Running ∧ (∀ r, after.readReg64 r = s.readReg64 r) ∧
       after.pc = (if (s.readReg64 .x6).toNat < (s.readReg64 .x3).toNat
         then base + 24#64 else base + 88#64) := by
   let compared := (program base).evalInst cmpCount s
@@ -225,19 +217,17 @@ theorem bound_guard_steps {base : Addr} {s : State} (loaded : HasImage base s.me
       (shiftVal .W64 (s.readReg64 .x3) .LSL 0) none).2.get!.c = _
     rw [compare_carry]
     simp [shiftVal, shift64]
-  refine ⟨after, .step comparedStep (.step branchStep (.refl _)), ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨after, .step comparedStep (.step branchStep (.refl _)), ?_, ?_, ?_, ?_⟩
   · change (if compared.pstate.c then compared.setPC (compared.pc + 0x44#64)
       else compared.advancePC).mem = _
     split <;> rfl
   · change (if compared.pstate.c then compared.setPC (compared.pc + 0x44#64)
       else compared.advancePC).status = _
     split <;> exact running
-  · change (if compared.pstate.c then compared.setPC (compared.pc + 0x44#64)
-      else compared.advancePC).readReg64 .x2 = _
-    split <;> rfl
-  · change (if compared.pstate.c then compared.setPC (compared.pc + 0x44#64)
-      else compared.advancePC).readReg64 .x6 = _
-    split <;> rfl
+  · intro r
+    change (if compared.pstate.c then compared.setPC (compared.pc + 0x44#64)
+      else compared.advancePC).readReg64 r = _
+    cases r <;> split <;> rfl
   · change (if compared.pstate.c then compared.setPC (compared.pc + 0x44#64)
       else compared.advancePC).pc = _
     rw [carry]
@@ -252,5 +242,23 @@ theorem bound_guard_steps {base : Addr} {s : State} (loaded : HasImage base s.me
       change compared.pc + 0x44#64 = _
       rw [comparedPC, BitVec.add_assoc]
       rfl
+
+/-- Before any header-byte access, the unsigned comparison checks that the
+offset is strictly inside the span. The two instructions preserve memory. -/
+theorem bound_guard_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
+    (running : s.status = .Running) (pc : s.pc = base + 16#64) :
+    ∃ after, Steps (program base) s after ∧ after.mem = s.mem ∧
+      after.status = .Running ∧ after.readReg64 .x2 = s.readReg64 .x2 ∧
+      after.readReg64 .x6 = s.readReg64 .x6 ∧
+      after.pc = (if (s.readReg64 .x6).toNat < (s.readReg64 .x3).toNat
+        then base + 24#64 else base + 88#64) := by
+  obtain ⟨after, stepped, memory, live, registers, branch⟩ :=
+    span_guard_frame_steps loaded running pc
+  exact ⟨after, stepped, memory, live, registers .x2, registers .x6, branch⟩
+
+
+theorem enter_pc {base : Addr} {s : State} (pc : s.pc = base) :
+    (enter s).pc = base + 16#64 := by
+  simp [enter, clearReg, loadDescriptor, State.advancePC, State.writeReg64, pc, BitVec.add_assoc]
 
 end Snappy.ReadLength.ARM64

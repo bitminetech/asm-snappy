@@ -1,5 +1,5 @@
 import Arm64.Trusted.ISA.Semantics
-import SnappyProofs.FrameCompressSize
+import SnappyProofs.FrameCompressSize.EthLib
 import SnappyModels.FrameCompressSize
 
 namespace Snappy.FrameCompressSize.ARM64
@@ -291,5 +291,329 @@ theorem executes (initial : State) (running : initial.status = .Running)
   obtain ⟨status, memory, stack, pc, state⟩ :=
     decoded_path_effects (program initial.pc) initial readable writable
   exact ⟨trace, status, memory, stack, pc, state.trans running⟩
+
+
+/-- State components outside the architectural effects of the sizing routine. -/
+private def stableState (s : State) : State :=
+  { s with
+    regs := RegFile.empty
+    pc := 0
+    pstate := PState.zero
+    mem := Memory.empty
+    status := .Running }
+
+/-- The instruction sequence preserves every register outside its four scratch
+and result registers, and every other architectural state component except its
+PC, condition flags, output memory, and running status. In particular SP, all
+SIMD registers, and the operating-system interaction trace remain unchanged. -/
+structure PreservesState (initial final : State) : Prop where
+  stable : stableState final = stableState initial
+  registers : ∀ index : BitVec 5, index ≠ 0 → index ≠ 2 → index ≠ 3 → index ≠ 4 →
+    final.regs.regs index = initial.regs.regs index
+
+private theorem PreservesState.trans {first middle final : State}
+    (p : PreservesState first middle) (q : PreservesState middle final) : PreservesState first final :=
+  ⟨q.stable.trans p.stable, fun i h0 h2 h3 h4 =>
+    (q.registers i h0 h2 h3 h4).trans (p.registers i h0 h2 h3 h4)⟩
+
+set_option linter.unusedSimpArgs false in
+private theorem instruction_preserves_state (program : Program) (s : State) {instruction : Instr}
+    (member : instruction ∈ instructions) : PreservesState s (program.evalInst instruction s) := by
+  have raw (i : BitVec 5) (h0 : i ≠ 0) (h2 : i ≠ 2) (h3 : i ≠ 3) (h4 : i ≠ 4) :
+      i ≠ 0#5 ∧ i ≠ 2#5 ∧ i ≠ 3#5 ∧ i ≠ 4#5 := ⟨h0, h2, h3, h4⟩
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    first
+    | (constructor
+       · simp [stableState, Program.evalInst, execInstWithSvc, State.advancePC, State.setPState,
+           State.setPC, State.writeReg, State.writeReg64, evalAddSub]
+       · intro i h0 h2 h3 h4
+         obtain ⟨h0, h2, h3, h4⟩ := raw i h0 h2 h3 h4
+         simp [Program.evalInst, execInstWithSvc, State.advancePC, State.setPState,
+           State.setPC, State.writeReg, State.writeReg64, RegFile.write, evalAddSub, h0, h2, h3, h4]
+       done)
+    | (by_cases branch : ConditionHolds .CS s.pstate = true <;> constructor
+       all_goals
+         first
+         | (intro i _ _ _ _
+            simp [Program.evalInst, execInstWithSvc, State.advancePC, State.setPC, branch])
+         | simp [stableState, Program.evalInst, execInstWithSvc, State.advancePC, State.setPC, branch]
+       done)
+    | (by_cases liveRead : s.mem.canRead (s.regs.regs 0#5 + 16#64) 8 = true <;>
+         constructor
+       all_goals
+         first
+         | (intro i h0 h2 h3 h4
+            obtain ⟨h0, h2, h3, h4⟩ := raw i h0 h2 h3 h4
+            simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+              checkRegSPAligned, AddrMode.baseReg, State.readReg64, RegFile.read, State.advancePC,
+              State.setStatus, State.writeReg, State.writeReg64, RegFile.write, liveRead,
+              h0, h2, h3, h4])
+         | simp [stableState, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+             checkRegSPAligned, AddrMode.baseReg, State.readReg64, RegFile.read, State.advancePC,
+             State.setStatus, State.writeReg, State.writeReg64, liveRead]
+       done)
+    | (by_cases liveWrite : s.mem.canWrite (s.regs.regs 1#5) 8 = true <;>
+         constructor
+       all_goals
+         first
+         | (intro i _ _ _ _
+            simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+              checkRegSPAligned, AddrMode.baseReg, State.readReg64, RegFile.read, State.advancePC,
+              State.setStatus, State.setMem, liveWrite])
+         | simp [stableState, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+             checkRegSPAligned, AddrMode.baseReg, State.readReg64, RegFile.read, State.advancePC,
+             State.setStatus, State.setMem, liveWrite]
+       done)
+
+private theorem path_registers_preserved {program : Program} {base output : BitVec 64}
+    {indices : List Nat} {state : State} (trace : FollowsIndices program base output indices state) :
+    PreservesState state (evalPath program state indices) := by
+  induction trace with
+  | done => exact ⟨rfl, fun _ _ _ _ _ => rfl⟩
+  | @next index rest s bound pc running out more ih =>
+    have ibound : index < instructions.length := by
+      change index < 14
+      exact bound
+    have member : instructions[index]! ∈ instructions := by
+      rw [getElem!_pos instructions index ibound]
+      exact List.getElem_mem ibound
+    exact (instruction_preserves_state program s member).trans ih
+
+set_option maxRecDepth 16384 in
+theorem preserves_abi_and_effects (initial : State) (running : initial.status = .Running)
+    (readable : initial.mem.canRead (initial.regs.regs 0#5 + 16#64) 8 = true)
+    (writable : initial.mem.canWrite (initial.regs.regs 1#5) 8 = true) :
+    let count := initial.mem.readSized .X64 false (initial.regs.regs 0#5 + 16#64)
+    let final := evalPath (program initial.pc) initial (path count)
+    PreservesState initial final :=
+  path_registers_preserved (decoded_path_follows_indices (program initial.pc) initial running readable writable)
+
+
+/-- The platform grants the function access to the header and output
+independently of the count described in the header. -/
+structure Entry (initial : State) : Prop where
+  running : initial.status = .Running
+  loaded : ImageLoaded initial.pc initial.mem
+  inputAligned : (initial.regs.regs 0#5).toNat % 8 = 0
+  outputAligned : (initial.regs.regs 1#5).toNat % 8 = 0
+  inputExtent : (initial.regs.regs 0#5).toNat + 24 ≤ 2 ^ 64
+  outputExtent : (initial.regs.regs 1#5).toNat + 8 ≤ 2 ^ 64
+  headerReadable : initial.mem.canRead (initial.regs.regs 0#5) 24 = true
+  outputWritable : initial.mem.canWrite (initial.regs.regs 1#5) 8 = true
+  headerValid : HeaderFieldsValid (initial.mem.read64 (initial.regs.regs 0#5))
+    (initial.mem.read64 (initial.regs.regs 0#5 + 8#64))
+    (initial.mem.read64 (initial.regs.regs 0#5 + 16#64))
+  separateCode : OutputDisjoint initial.pc (initial.regs.regs 1#5)
+  separateHeader :
+    ∀ i < 24, ∀ j < 8, initial.regs.regs 0#5 + BitVec.ofNat 64 i ≠
+      initial.regs.regs 1#5 + BitVec.ofNat 64 j
+
+private theorem suffixPerm (memory : Memory) (accepts : Option Perm → Bool)
+    (skip size : Nat) (address : BitVec 64)
+    (h : memory.allPerm accepts address (skip + size) = true) :
+    memory.allPerm accepts (address + BitVec.ofNat 64 skip) size = true := by
+  induction skip generalizing address with
+  | zero =>
+    simpa using h
+  | succ skip ih =>
+    rw [Nat.succ_add, Memory.allPerm] at h
+    have remaining := (Bool.and_eq_true_iff.mp h).2
+    rw [Nat.add_comm skip 1, BitVec.ofNat_add, ← BitVec.add_assoc]
+    exact ih _ remaining
+
+private theorem suffixNotLazy (memory : Memory) (skip size : Nat) (address : BitVec 64)
+    (h : memory.allNoLazyFree address (skip + size) = true) :
+    memory.allNoLazyFree (address + BitVec.ofNat 64 skip) size = true := by
+  induction skip generalizing address with
+  | zero =>
+    simpa using h
+  | succ skip ih =>
+    rw [Nat.succ_add, Memory.allNoLazyFree] at h
+    have remaining := (Bool.and_eq_true_iff.mp h).2
+    rw [Nat.add_comm skip 1, BitVec.ofNat_add, ← BitVec.add_assoc]
+    exact ih _ remaining
+
+theorem Entry.countReadable {initial : State} (entry : Entry initial) :
+    initial.mem.canRead (initial.regs.regs 0#5 + 16#64) 8 = true := by
+  have ⟨permissions, stable⟩ := Bool.and_eq_true_iff.mp entry.headerReadable
+  exact Bool.and_eq_true_iff.mpr
+    ⟨suffixPerm initial.mem (·.r) 16 8 _ permissions, suffixNotLazy initial.mem 16 8 _ stable⟩
+
+/-- Exact count of instructions retired using the pinned transition relation. -/
+inductive StepsWithCount (program : Program) : Nat → State → State → Prop
+  | done (state) : StepsWithCount program 0 state state
+  | next {count first after final} (step : Step program first after)
+      (tail : StepsWithCount program count after final) :
+      StepsWithCount program (count + 1) first final
+
+private theorem replay_counted {base output : BitVec 64} (indices : List Nat) (current : State)
+    (loaded : ImageLoaded base current.mem) (disjoint : OutputDisjoint base output)
+    (follows : FollowsIndices (program base) base output indices current) :
+    StepsWithCount (program base) indices.length current (evalPath (program base) current indices) := by
+  induction indices generalizing current with
+  | nil => exact .done current
+  | cons index rest ih =>
+    cases follows with
+    | next bound pc run out more =>
+      have fetched := load_instruction loaded index bound
+      have step := Step.exec run (pc ▸ fetched)
+      have ibound : index < instructions.length := by
+        change index < 14
+        exact bound
+      have member : instructions[index]! ∈ instructions := by
+        rw [getElem!_pos instructions index ibound]
+        exact List.getElem_mem ibound
+      have loadedAfter := eval_preserves_image member loaded disjoint out
+      exact .next step (ih _ loadedAfter more)
+
+private theorem path_length (count : BitVec 64) : (path count).length ≤ 12 := by
+  unfold path
+  split
+  · decide
+  · dsimp only
+    split <;> decide
+
+theorem output_matches_reference (count address : BitVec 64) (memory : Memory) :
+    let outcome := checkedWords carry count
+    let result := SnappyReference.frameCompressSize count.toNat
+    (if outcome.isSome then (0 : BitVec 64) else 3) =
+      (match result with | .ok _ => 0 | .error _ => 3) ∧
+    (match outcome with | some size => memory.writeSized .X64 address size | none => memory) =
+      (match result with
+        | .ok size => memory.writeSized .X64 address (BitVec.ofNat 64 size)
+        | .error _ => memory) := by
+  dsimp only
+  rw [← checkedWords_agrees_with_reference count]
+  cases checkedWords carry count <;> simp [BitVec.ofNat_toNat]
+
+set_option maxRecDepth 16384 in
+theorem instruction_bound (initial : State) (entry : Entry initial) :
+    let count := initial.mem.readSized .X64 false (initial.regs.regs 0#5 + 16#64)
+    let final := evalPath (program initial.pc) initial (path count)
+    ∃ steps ≤ 12, StepsWithCount (program initial.pc) steps initial final := by
+  let count := initial.mem.readSized .X64 false (initial.regs.regs 0#5 + 16#64)
+  have execution := decoded_path_follows_indices (program initial.pc) initial entry.running
+    entry.countReadable entry.outputWritable
+  exact ⟨(path count).length, path_length count,
+    replay_counted (path count) initial entry.loaded entry.separateCode execution⟩
+
+inductive AccessKind where
+  | fetch | read | write
+  deriving DecidableEq
+
+structure Access where
+  kind : AccessKind
+  address : BitVec 64
+  width : Nat
+  deriving DecidableEq
+
+private def dataOperand : Instr → Option (AccessKind × AddrMode × Nat)
+  | .ldr _ size _ _ mode => some (.read, mode, size.bytes)
+  | .str size _ mode => some (.write, mode, size.bytes)
+  | _ => none
+
+private def dataAccess (instruction : Instr) (state : State) : List Access :=
+  match dataOperand instruction with
+  | none => []
+  | some (kind, mode, width) => [⟨kind, (evalAddrMode state mode).1, width⟩]
+
+private def indexedDataOperand (index : Nat) : Option (AccessKind × AddrMode × Nat) :=
+  if index = 0 then some (.read, .Offset (.gpr 0) 16, 8)
+  else if index = 9 then some (.write, .Offset (.gpr 1) 0, 8)
+  else none
+
+private theorem data_operand_indexed :
+    ∀ index : Fin 14, dataOperand instructions[index.val]! = indexedDataOperand index.val := by
+  decide +kernel
+
+private def observed (program : Program) (state : State) (indices : List Nat) : List Access :=
+  match indices with
+  | [] => []
+  | index :: tail =>
+    let instruction := instructions[index]!
+    ⟨.fetch, state.pc, 4⟩ :: dataAccess instruction state ++
+      observed program (program.evalInst instruction state) tail
+
+/-- The architectural trace derived from the decoded memory operands and
+from the PC of each simulated ISA state. -/
+def accessTrace (initial : State) : List Access :=
+  observed (program initial.pc) initial
+    (path (initial.mem.read64 (initial.regs.regs 0#5 + 16#64)))
+
+private def expectedTail (base output : BitVec 64) : List Nat → List Access
+  | [] => []
+  | index :: tail =>
+    let fetch := ⟨.fetch, base + BitVec.ofNat 64 (4 * index), 4⟩
+    fetch :: (if index = 9 then [⟨.write, output, 8⟩] else []) ++ expectedTail base output tail
+
+private theorem observed_tail {program : Program} {base output : BitVec 64}
+    {indices : List Nat} {state : State}
+    (follows : FollowsIndices program base output indices state) (noRead : 0 ∉ indices) :
+    observed program state indices = expectedTail base output indices := by
+  induction follows with
+  | done => rfl
+  | @next index tail state bound pc running out more ih =>
+    have notFirst : index ≠ 0 := by
+      intro eq
+      subst index
+      exact noRead (by simp)
+    have tailNoRead : 0 ∉ tail := fun member => noRead (List.mem_cons_of_mem index member)
+    have ds := data_operand_indexed ⟨index, by exact bound⟩
+    rw [observed, expectedTail, pc, ih tailNoRead, dataAccess, ds]
+    by_cases isStore : index = 9
+    · simp [indexedDataOperand, isStore, evalAddrMode, State.readReg64, RegFile.read, out]
+    · simp [indexedDataOperand, notFirst, isStore]
+
+private theorem tail_has_no_read (count : BitVec 64) : 0 ∉ (path count).tail := by
+  unfold path
+  split
+  · decide
+  · dsimp only
+    split <;> decide
+
+private theorem path_head (count : BitVec 64) : path count = 0 :: (path count).tail := by
+  by_cases roundingOverflow : carry count 65535#64 = true
+  · simp [path, roundingOverflow]
+  · by_cases sizeOverflow : carry count ((((count + 65535#64) >>> 16) <<< 3) + 34#64) = true <;>
+      simp [path, roundingOverflow, sizeOverflow]
+
+set_option maxRecDepth 16384 in
+/-- Every observed load and store comes from the count field and output word,
+respectively. The tail has only instruction fetches and, on success, one store. -/
+theorem access_trace_shape (initial : State) (entry : Entry initial) :
+    let count := initial.mem.read64 (initial.regs.regs 0#5 + 16#64)
+    accessTrace initial = ⟨.fetch, initial.pc, 4⟩ ::
+      ⟨.read, initial.regs.regs 0#5 + 16#64, 8⟩ ::
+      expectedTail initial.pc (initial.regs.regs 1#5) (path count).tail := by
+  let count := initial.mem.read64 (initial.regs.regs 0#5 + 16#64)
+  have trace := decoded_path_follows_indices (program initial.pc) initial entry.running
+    entry.countReadable entry.outputWritable
+  change FollowsIndices (program initial.pc) initial.pc (initial.regs.regs 1#5) (path count) initial at trace
+  rw [path_head count] at trace
+  cases trace with
+  | next bound pc running out more =>
+    have tail := observed_tail more (tail_has_no_read count)
+    change observed (program initial.pc) initial (path count) = _
+    calc
+      observed (program initial.pc) initial (path count) =
+          observed (program initial.pc) initial (0 :: (path count).tail) :=
+        congrArg (observed (program initial.pc) initial) (path_head count)
+      _ = _ := by
+        rw [observed, tail]
+        simp [instructions, dataAccess, dataOperand, evalAddrMode, State.readReg64, RegFile.read, count]
+
+/-- Architectural fetch and data-access traces depend on the public code and
+argument addresses and the public count field. -/
+theorem access_trace_public (left right : State) (leftEntry : Entry left) (rightEntry : Entry right)
+    (code : left.pc = right.pc)
+    (input : left.regs.regs 0#5 = right.regs.regs 0#5)
+    (output : left.regs.regs 1#5 = right.regs.regs 1#5)
+    (count : left.mem.read64 (left.regs.regs 0#5 + 16#64) =
+      right.mem.read64 (right.regs.regs 0#5 + 16#64)) :
+    accessTrace left = accessTrace right := by
+  rw [access_trace_shape left leftEntry, access_trace_shape right rightEntry]
+  rw [count, code, input, output]
 
 end Snappy.FrameCompressSize.ARM64
