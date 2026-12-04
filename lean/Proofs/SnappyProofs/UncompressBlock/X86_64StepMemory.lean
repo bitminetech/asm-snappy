@@ -155,16 +155,25 @@ theorem step_same_words (site : Site) (state : Cpu) (memory : Mem) (known : site
   intro width address selection
   exact same ⟨.read, address, width.bytes⟩ (read_selection_present _ _ _ _ selection) rfl
 
-theorem step_same_reads (site : Site) (state : Cpu) (memory : Mem) (known : site ∈ sites)
+theorem step_same_reads_admitted (site : Site) (state : Cpu) (memory : Mem) (allowed : admitted site.instruction = true)
     (running : state.ms = none) (same : SameReadBytes site state memory) :
     let left := step site.instruction state
     let right := step site.instruction {state with mem := memory}
     eraseMemory left = eraseMemory right ∧
       ∃ written : List (Val × BitVec 8), left.mem.bytes = written ++ state.mem.bytes ∧
         right.mem.bytes = written ++ memory.bytes := by
-  apply step_equiv_memory site.instruction state memory (List.all_eq_true.mp image_admitted site known) running
+  apply step_equiv_memory site.instruction state memory allowed running
   intro width address selection
   exact same_read_value _ _ _ same _ _ (read_selection_present _ _ _ _ selection)
+
+theorem step_same_reads (site : Site) (state : Cpu) (memory : Mem) (known : site ∈ sites)
+    (running : state.ms = none) (same : SameReadBytes site state memory) :
+    let left := step site.instruction state
+    let right := step site.instruction {state with mem := memory}
+    eraseMemory left = eraseMemory right ∧
+      ∃ written : List (Val × BitVec 8), left.mem.bytes = written ++ state.mem.bytes ∧
+        right.mem.bytes = written ++ memory.bytes :=
+  step_same_reads_admitted site state memory (List.all_eq_true.mp image_admitted site known) running same
 
 
 end Snappy.UncompressBlock.X86_64

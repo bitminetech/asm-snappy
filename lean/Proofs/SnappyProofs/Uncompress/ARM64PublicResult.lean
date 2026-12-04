@@ -1,4 +1,3 @@
-import SnappyProofs.Uncompress.ARM64Expected
 import SnappyProofs.UncompressBlock.EthLibElements
 import SnappyProofs.UncompressBlock.EthLibMetadata
 import SnappyProofs.ReadLength.PublicPreamble

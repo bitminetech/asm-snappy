@@ -312,6 +312,14 @@ snappy_uncompress(compressed, uncompressed) -> status
   trace is determined by the preamble and element metadata, buffer geometry,
   and the incoming ABI state. Literal data and previous output bytes may vary.
 
+- The [x86-64 contract](../../lean/Proofs/SnappyProofs/Uncompress/X86_64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/Uncompress/X86_64Equal.lean)
+  cover the 143-byte System V core wrapper on Linux, Windows, and macOS.
+  The loader binds the reader and block decoder to the checked local targets.
+  The proof checks the temporal access grants, the caller's state, and the
+  exact retirement and address trace against the defined public inputs.
+  It bounds retired instructions by `143 + 556*n` for `n` input bytes.
+
 ## Function `snappy_read_length`
 
 Decodes the varint length header at the start of a block.

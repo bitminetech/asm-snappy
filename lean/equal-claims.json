@@ -672,6 +672,44 @@
           "symbol": "snappy_compress_block"
         }
       }
+    },
+    {
+      "function": "snappy_uncompress",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "Uncompress",
+      "expectedModule": "SnappyProofs.Uncompress.X86_64Expected",
+      "expected": "Snappy.Uncompress.X86_64.expected",
+      "proofModule": "SnappyProofs.Uncompress.X86_64Equal",
+      "theorem": "X86_64.snappy_uncompress.equal",
+      "trustedModules": [
+        "SnappyProofs.Uncompress.X86_64Outcome",
+        "SnappyProofs.Uncompress.X86_64PublicTrace"
+      ],
+      "calls": [
+        {
+          "offset": 36,
+          "callee": "snappy_read_length"
+        },
+        {
+          "offset": 101,
+          "callee": "snappy_uncompress_block"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-wrapper-bytelist",
+          "symbol": "snappy_uncompress"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-wrapper-bytelist",
+          "symbol": "snappy_uncompress"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-wrapper-bytelist",
+          "symbol": "_snappy_uncompress"
+        }
+      }
     }
   ]
 }
