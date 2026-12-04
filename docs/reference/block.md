@@ -453,6 +453,13 @@ snappy_uncompress_block(src, dst) -> status
   metadata are public. Literal payload and previous output bytes may vary.
   Accesses to the output range read only bytes written during the call.
 
+- The [x86-64 contract](../../lean/Proofs/SnappyProofs/UncompressBlock/X86_64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/UncompressBlock/X86_64Equal.lean)
+  cover the linked System V core entry on Linux, Windows, and macOS. The
+  caller provides both Span grants and the readable return-address slot.
+  The proof checks the exact metadata-dependent access trace and requires
+  every output read to follow a write to that byte in the same invocation.
+
 ## Function `snappy_compress_block`
 
 Writes the literal and copy elements for up to 65536 bytes.
