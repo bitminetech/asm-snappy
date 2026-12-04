@@ -573,15 +573,20 @@ FUNCTION snappy_compress
     ld      t0, SNAPPY_SCRATCH_SIZE(s3)
     li      t1, SNAPPY_SCRATCH_COMPRESS
     bltu    t0, t1, 91f
-    li      t0, 6
-    divu    t0, s2, t0
-    add     t0, t0, s2
-    addi    t0, t0, 32                  # MaxCompressedLength
+    addi    a1, sp, 80                  # Reuse the cursor slot for the required size.
+    .option push
+    .option norelax
+    jal     ra, snappy_compress_size
+    .option pop
+    ld      t0, 80(sp)
     ld      t1, SNAPPY_BL_SIZE(s4)
-    li      t2, SNAPPY_BL_FIXED
-    bltu    t1, t2, 91f
-    sub     t1, t1, t2
     bltu    t1, t0, 91f
+    j       .Lsnappy_compress_varint
+    # Keep the following instruction and linked function locations fixed.
+    .rept 6
+    c.nop
+    .endr
+.Lsnappy_compress_varint:
     addi    a0, s4, SNAPPY_BL_FIXED
     mv      t0, s2
     VARINT  a0, t0, t1

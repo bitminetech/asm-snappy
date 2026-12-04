@@ -83,15 +83,21 @@ private theorem returnCPU_target (s : CPU) (imm : BitVec 6) :
 
 private theorem advance_reg (s : CPU) (n : Nat) (r : Reg) : (s.advance n).reg r = s.reg r := rfl
 
+def resultMemory (memory : Memory) (s : CPU) : Memory :=
+  let count := countWord memory s
+  if 2 ^ 32 ≤ count.toNat then memory else
+    memory.write64 (outputAddress s) (count / 6 + count + 56)
+
 set_option maxHeartbeats 3000000 in
 set_option linter.unusedSimpArgs false in
 /-- A complete call executes the linked fetch schedule, returns through the
 caller link register and has exactly the portable sizing result. -/
-theorem run_fetched_call (m : RegisterMachine) (s : CPU) (memory : Memory)
+theorem run_fetched_call_with_view (m : RegisterMachine) (s : CPU) (memory : Memory)
     (entry : SizingEntry m s memory) :
     ∃ final, FetchedRun s.pc m (linkedSites memory s) final ∧ ReferenceResult m s memory final ∧
       final.regs.get? .PC = some (s.reg 1) ∧ PreservedRegisters s final ∧
-      MemoryFootprint m final (outputAddress s) ∧ SystemRegistersAgree m final := by
+      MemoryFootprint m final (outputAddress s) ∧ SystemRegistersAgree m final ∧
+      ∃ cpu, RegistersAgree final cpu ∧ RAMAgrees (resultMemory memory s) final := by
   let count := countWord memory s
   let setup := setupView memory s
   obtain ⟨started, prefixRun, layout, held, system⟩ :=
@@ -116,13 +122,21 @@ theorem run_fetched_call (m : RegisterMachine) (s : CPU) (memory : Memory)
       change some (setup.reg 1 &&& ~~~(1#64)) = _
       rw [setupRA, retAddress]
     refine ⟨final, ?_, ?_, returns, ?_, fun address _ => congrArg (fun m => m.get? address) mem,
-      system.trans stateAfter⟩
+      system.trans stateAfter, _, resultView, ?_⟩
     · simpa only [linkedSites, count, large, ite_true, ite_false] using prefixRun.append tail
     · unfold ReferenceResult
       rw [reference_refused large]
       exact ⟨status, mem⟩
     · intro r t0 t1 a0 a2
       rw [resultView.gprs, returnCPU_keeps _ _ _ a0, setup_preserves memory s r t0 a2]
+    · intro address mapped
+      have memoryResult : resultMemory memory s = memory := by
+        unfold resultMemory
+        dsimp only
+        exact ite_eq_left large
+      rw [memoryResult] at mapped ⊢
+      rw [mem]
+      exact entry.ram address mapped
   · have accepted : count.toNat < 2 ^ 32 := by omega
     have around : setup.pc = s.pc + 12#64 := by simp only [setup, setupView, count, large, ite_true, ite_false]
     obtain ⟨calculated, arithmeticRun, arithView, priorMem, arithSystem⟩ :=
@@ -173,7 +187,7 @@ theorem run_fetched_call (m : RegisterMachine) (s : CPU) (memory : Memory)
     have architecture : FetchedRun s.pc m (imagePrefix ++ imageArithmetic ++ imageStore ++ imageSuccess) final :=
       ((prefixRun.append arithmeticRun).append storeRun).append tail
     refine ⟨final, ?_, ?_, returns, ?_, ?_,
-      systemBeforeStore.trans (storeSystem.trans tailSystem)⟩
+      systemBeforeStore.trans (storeSystem.trans tailSystem), _, resultView, ?_⟩
     · simpa only [linkedSites, count, large, List.append_assoc, ite_true, ite_false] using architecture
     · unfold ReferenceResult
       rw [reference_machine_size count accepted]
@@ -194,5 +208,24 @@ theorem run_fetched_call (m : RegisterMachine) (s : CPU) (memory : Memory)
       rw [finalMem]
       have before := storedFootprint address (by simpa [output] using outside)
       rw [before, memoryBeforeStore]
+    · intro address mapped
+      rw [finalMem]
+      have memoryResult : resultMemory memory s = written := by
+        unfold resultMemory written
+        dsimp only
+        change (if 2 ^ 32 ≤ count.toNat then memory else _) = _
+        rw [ite_eq_right large, output, size]
+      rw [memoryResult] at mapped ⊢
+      exact storedRAM address mapped
+
+/-- The original sizing endpoint, projected from the endpoint with modeled RAM. -/
+theorem run_fetched_call (m : RegisterMachine) (s : CPU) (memory : Memory)
+    (entry : SizingEntry m s memory) :
+    ∃ final, FetchedRun s.pc m (linkedSites memory s) final ∧ ReferenceResult m s memory final ∧
+      final.regs.get? .PC = some (s.reg 1) ∧ PreservedRegisters s final ∧
+      MemoryFootprint m final (outputAddress s) ∧ SystemRegistersAgree m final := by
+  obtain ⟨final, path, ref, pc, preserved, footprint, system, _⟩ :=
+    run_fetched_call_with_view m s memory entry
+  exact ⟨final, path, ref, pc, preserved, footprint, system⟩
 
 end Snappy.CompressSize.RISCV64

@@ -1078,6 +1078,38 @@
           "linkedAlignment": 4
         }
       }
+    },
+    {
+      "function": "snappy_compress",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "CompressRISCV64",
+      "expectedModule": "SnappyProofs.Compress.RISCV64Expected",
+      "expected": "Snappy.Compress.RISCV64.expected",
+      "proofModule": "SnappyProofs.Compress.RISCV64Equal",
+      "theorem": "RISCV64.snappy_compress.equal",
+      "trustedModules": [
+        "SnappyProofs.Compress.RISCV64EqualFor",
+        "SnappyProofs.Compress.RISCV64ExactLayout"
+      ],
+      "calls": [
+        {
+          "offset": 60,
+          "callee": "snappy_compress_size"
+        },
+        {
+          "offset": 162,
+          "callee": "snappy_compress_block"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-rv64gc-lp64d-core-wrapper-bytelist-scratch",
+          "symbol": "snappy_compress",
+          "executableExtent": 220,
+          "linkedAlignment": 2
+        }
+      }
     }
   ]
 }
