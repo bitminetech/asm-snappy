@@ -13,6 +13,7 @@ structure BodyComplete (p : BlockPlacement) (final : Cpu) (input output : ByteAr
   cursor : final.regs.r10 = p.output + BitVec.ofNat 64 output.size
   contents : spanBytes final.mem p.output output.size = output.toList
   reference : SnappyReference.blockElementsEncoding input output
+  tight : output.size ≤ input.size + input.size / 15 + 1
 
 private theorem byteArray_count (b : ByteArray) : b.toList.length = b.size := by
   rw [EthLib.Base.toList_eq_data_toList, Array.length_toList, ByteArray.size_data]
@@ -29,7 +30,7 @@ theorem finalize_body {p : BlockPlacement} {tableBytes : Nat} {s : Cpu} {input o
     rwa [length] at known
   have count : s.regs.r9.toNat ≤ 65536 := by rw [body.registers.length]; exact geometry.length
   have bytes : pendingLength s = p.length - s.regs.r13.toNat := by unfold pendingLength; rw [body.registers.length]
-  have reserve : out.size + (pendingLength s + 3) ≤ SnappyReference.blockBound p.length :=
+  have reserve : out.size + (pendingLength s + 3) ≤ tightOutput p.length :=
     budget_reserve pending body.encoder.budget (by rw [bytes]; omega)
   have code := geometry.code_out body.registers reserve
   have src := geometry.source_out body.registers reserve
@@ -44,6 +45,8 @@ theorem finalize_body {p : BlockPlacement} {tableBytes : Nat} {s : Cpu} {input o
   obtain ⟨t, n, trace, ran, steps, tPC, tLive, tImage, tStack, tCursor, tSpan, tAccesses, coverage⟩ :=
     finish_pending_literal body.image pc body.runtime geometry.canonicalCode count inputApart code
   let output := emitLiteral out input s.regs.r13.toNat input.size
+  have tight : output.size ≤ input.size + input.size / 15 + 1 :=
+    final_chunk_size out input s.regs.r13.toNat body.encoder.inRange body.encoder.tight
   have outputRef : SnappyReference.blockElementsEncoding input output :=
     body.encoder.finish (by rw [length]; have cap := geometry.length; omega)
   have forms : output.toList = out.toList ++ pendingOutput s := by
@@ -64,9 +67,8 @@ theorem finalize_body {p : BlockPlacement} {tableBytes : Nat} {s : Cpu} {input o
     have len := congrArg List.length forms
     simpa only [byteArray_count, List.length_append] using len
   have outputFits : out.size + (pendingOutput s).length ≤ 2 ^ 64 := by
-    have bound := outputRef.1
+    have bound := tight
     rw [outputLen, length] at bound
-    unfold SnappyReference.blockBound at bound
     have size := geometry.length
     omega
   have actualWrite : WriteSpan s.mem t.mem (p.output + BitVec.ofNat 64 out.size) (pendingOutput s) := by
@@ -78,7 +80,7 @@ theorem finalize_body {p : BlockPlacement} {tableBytes : Nat} {s : Cpu} {input o
   have enough : out.toList.length + (pendingOutput s).length ≤ 2 ^ 64 := by rwa [byteArray_count]
   have kept := atEnd.extend initial enough
   rw [List.length_append, byteArray_count] at kept
-  refine ⟨t, output, n, trace, ran, by omega, ⟨tLive, tImage, tPC, tStack.trans body.registers.stack, ?_, ?_, outputRef⟩,
+  refine ⟨t, output, n, trace, ran, by omega, ⟨tLive, tImage, tPC, tStack.trans body.registers.stack, ?_, ?_, outputRef, tight⟩,
     by rw [outputLen]; omega, ?_, ?_, ?_⟩
   · rw [tCursor, body.registers.output, outputLen, BitVec.add_assoc, BitVec.ofNat_add_ofNat]
   · rw [outputLen, forms]
@@ -98,19 +100,22 @@ theorem finalize_body {p : BlockPlacement} {tableBytes : Nat} {s : Cpu} {input o
         rw [body.registers.length]
         omega
       · exact fun _ touched => touched
-    have fit : out.size + (pendingOutput s).length ≤ SnappyReference.blockBound p.length := by
-      rw [← outputLen, ← length]
-      exact outputRef.1
+    have fit : out.size + (pendingOutput s).length ≤ tightOutput p.length := by
+      rw [← outputLen]
+      have size := tight
+      rw [length] at size
+      unfold tightOutput
+      omega
     exact body.registers.output_trace fit correctReads
 
   · rw [body.registers.output] at coverage
     rwa [outputLen, Nat.add_sub_cancel_left]
 
-theorem small_reference (s : Cpu) (short : s.regs.r9.toNat < 17) :
-    SnappyReference.blockElementsEncoding (inputView s.mem s.regs.r8 s.regs.r9.toNat) (List.toByteArray (smallOutput s)) := by
+private theorem small_literal (s : Cpu) :
+    let input := inputView s.mem s.regs.r8 s.regs.r9.toNat
+    (smallOutput s).toByteArray = emitLiteral ByteArray.empty input 0 input.size := by
   let input := inputView s.mem s.regs.r8 s.regs.r9.toNat
   have size : input.size = s.regs.r9.toNat := inputView_size _ _ _
-  have base := (CertifiedPrefix.start input).finish (by rw [size]; omega : input.size ≤ 2 ^ 32)
   have sizeBytes : (emitLiteral ByteArray.empty input 0 input.size).toList = smallOutput s := by
     unfold smallOutput
     by_cases zero : s.regs.r9 = 0
@@ -126,11 +131,20 @@ theorem small_reference (s : Cpu) (short : s.regs.r9.toNat < 17) :
       have ref := literal_ref (m := s.mem) (source := s.regs.r8) (length := s.regs.r9.toNat)
         (lo := 0) (hi := s.regs.r9.toNat) nonempty (Nat.le_refl _)
       simpa using ref
-  have exactBytes : List.toByteArray (smallOutput s) = emitLiteral ByteArray.empty input 0 input.size := by
-    rw [← sizeBytes]
-    apply ByteArray.ext
-    apply Array.toList_inj.mp
-    rw [List.toList_data_toByteArray, ← EthLib.Base.toList_eq_data_toList]
-  rwa [exactBytes]
+  rw [← sizeBytes]
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  rw [List.toList_data_toByteArray, ← EthLib.Base.toList_eq_data_toList]
+
+theorem small_reference (s : Cpu) (short : s.regs.r9.toNat < 17) :
+    SnappyReference.blockElementsEncoding (inputView s.mem s.regs.r8 s.regs.r9.toNat) (List.toByteArray (smallOutput s)) := by
+  rw [small_literal s]
+  exact (CertifiedPrefix.start _).finish (by rw [inputView_size]; omega)
+
+theorem small_tight (s : Cpu) :
+    (smallOutput s).toByteArray.size ≤ (inputView s.mem s.regs.r8 s.regs.r9.toNat).size +
+      (inputView s.mem s.regs.r8 s.regs.r9.toNat).size / 15 + 1 := by
+  rw [small_literal s]
+  exact final_chunk_size ByteArray.empty _ 0 (Nat.zero_le _) (by decide)
 
 end Snappy.CompressBlock.X86_64

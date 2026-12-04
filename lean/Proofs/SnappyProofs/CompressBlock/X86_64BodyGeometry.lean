@@ -6,6 +6,13 @@ namespace Snappy.CompressBlock.X86_64
 
 open X86
 
+/-- The exact match schedule reserves five bytes for the pending tags. -/
+def tightOutput (length : Nat) : Nat := 5 + length + length / 6
+
+theorem tightOutput_le (length : Nat) : tightOutput length ≤ SnappyReference.blockBound length := by
+  unfold tightOutput SnappyReference.blockBound
+  omega
+
 structure BlockPlacement where
   code : Val
   source : Val
@@ -20,11 +27,11 @@ structure Geometry (p : BlockPlacement) : Prop where
   tableFit : p.table.toNat + 32768 < 2 ^ 64
   codeTable : TableCodeSeparate p.code p.table 16384
   sourceTable : TableSourceSeparate p.source p.table p.length 16384
-  sourceOutput : ∀ i < p.length, ∀ j < SnappyReference.blockBound p.length,
+  sourceOutput : ∀ i < p.length, ∀ j < tightOutput p.length,
     p.source + BitVec.ofNat 64 i ≠ p.output + BitVec.ofNat 64 j
-  codeOutput : ∀ i < 864, ∀ j < SnappyReference.blockBound p.length,
+  codeOutput : ∀ i < 864, ∀ j < tightOutput p.length,
     p.code + BitVec.ofNat 64 i ≠ p.output + BitVec.ofNat 64 j
-  tableOutput : ∀ j < SnappyReference.blockBound p.length, OutsideTable p.table 16384
+  tableOutput : ∀ j < tightOutput p.length, OutsideTable p.table 16384
     (p.output + BitVec.ofNat 64 j)
 
 structure BodyRegisters (p : BlockPlacement) (s : Cpu) (written : Nat) : Prop where
@@ -38,7 +45,7 @@ def BodyReadsWithin (p : BlockPlacement) (tableBytes : Nat) (address : Val) : Pr
   ContainsByte p.source p.length address ∨ ContainsByte p.table tableBytes address
 
 def BodyWritesWithin (p : BlockPlacement) (tableBytes : Nat) (address : Val) : Prop :=
-  ContainsByte p.output (SnappyReference.blockBound p.length) address ∨ ContainsByte p.table tableBytes address
+  ContainsByte p.output (tightOutput p.length) address ∨ ContainsByte p.table tableBytes address
 
 abbrev BodyTraceWithin (p : BlockPlacement) (tableBytes : Nat) (trace : List Access) : Prop :=
   DataTrace (BodyReadsWithin p tableBytes) (BodyWritesWithin p tableBytes) trace
@@ -66,7 +73,7 @@ theorem BodyRegisters.probe_trace {p : BlockPlacement} {s : Cpu} {output level :
   exact (registers.probe_trace_tight actual).widen (by omega)
 
 theorem BodyRegisters.output_trace {p : BlockPlacement} {s : Cpu} {output growth tableBytes : Nat} {trace : List Access}
-    (registers : BodyRegisters p s output) (fit : output + growth ≤ SnappyReference.blockBound p.length)
+    (registers : BodyRegisters p s output) (fit : output + growth ≤ tightOutput p.length)
     (actual : DataTrace (ContainsByte s.regs.r8 s.regs.r9.toNat) (ContainsByte s.regs.r10 growth) trace) :
     BodyTraceWithin p tableBytes trace := by
   rw [registers.source, registers.length, registers.output] at actual
@@ -118,7 +125,7 @@ theorem BodyFrame.thenWithin {p : BlockPlacement} {m n t : Mem} {first last : Na
   exact (b.unaffected addr outside unchangedTable).trans (a.unaffected addr away unchangedTable)
 
 theorem BodyFrame.source {p : BlockPlacement} {m n : Mem} {written : Nat}
-    (g : Geometry p) (frame : BodyFrame p m n written) (fits : written ≤ SnappyReference.blockBound p.length) :
+    (g : Geometry p) (frame : BodyFrame p m n written) (fits : written ≤ tightOutput p.length) :
     inputView n p.source p.length = inputView m p.source p.length := by
   unfold inputView
   apply congrArg List.toByteArray
@@ -131,7 +138,7 @@ theorem BodyFrame.source {p : BlockPlacement} {m n : Mem} {written : Nat}
 
 theorem Geometry.source_out {p : BlockPlacement} {s : Cpu} {written reserve : Nat}
     (g : Geometry p) (state : BodyRegisters p s written)
-    (fits : written + reserve ≤ SnappyReference.blockBound p.length) :
+    (fits : written + reserve ≤ tightOutput p.length) :
     ∀ i < s.regs.r9.toNat, ∀ j < reserve,
       s.regs.r8 + BitVec.ofNat 64 i ≠ s.regs.r10 + BitVec.ofNat 64 j := by
   rw [state.length, state.source, state.output]
@@ -141,7 +148,7 @@ theorem Geometry.source_out {p : BlockPlacement} {s : Cpu} {written reserve : Na
 
 theorem Geometry.code_out {p : BlockPlacement} {s : Cpu} {written reserve : Nat}
     (g : Geometry p) (state : BodyRegisters p s written)
-    (fits : written + reserve ≤ SnappyReference.blockBound p.length) :
+    (fits : written + reserve ≤ tightOutput p.length) :
     ∀ j < reserve, ∀ i < 864,
       p.code + BitVec.ofNat 64 i ≠ s.regs.r10 + BitVec.ofNat 64 j := by
   rw [state.output]
@@ -151,7 +158,7 @@ theorem Geometry.code_out {p : BlockPlacement} {s : Cpu} {written reserve : Nat}
 
 theorem BodyFrame.preserveTable {p : BlockPlacement} {m n : Mem} {first : Nat} {bytes : List UInt8}
     (g : Geometry p) (wrote : WriteSpan m n (p.output + BitVec.ofNat 64 first) bytes)
-    (fits : first + bytes.length ≤ SnappyReference.blockBound p.length)
+    (fits : first + bytes.length ≤ tightOutput p.length)
     {slots position : Nat} (cap : slots ≤ 16384) (prior : PriorTable m p.table slots position) :
     PriorTable n p.table slots position := by
   intro index inTable
@@ -167,8 +174,8 @@ theorem BodyFrame.preserveTable {p : BlockPlacement} {m n : Mem} {first : Nat} {
 
 theorem budget_reserve {length position written reserve : Nat} (inside : position ≤ length)
     (budget : 6 * written ≤ 7 * position) (requested : reserve ≤ length - position + 5) :
-    written + reserve ≤ SnappyReference.blockBound length := by
-  unfold SnappyReference.blockBound
+    written + reserve ≤ tightOutput length := by
+  unfold tightOutput
   omega
 
 end Snappy.CompressBlock.X86_64

@@ -14,11 +14,17 @@ structure CallState where
   cursor : Val
   length : Nat
 
-structure OwnedEntry (s : CallState) : Prop where
-  machine : CallEntry s.memory s.code s.cpu
+structure OwnedEntryWithin (out : Cpu → Extent) (s : CallState) : Prop where
+  machine : CallEntryWithin out s.memory s.code s.cpu
   output : s.output = outputBase s.cpu
   cursor : s.cursor = s.cpu.regs.rdx
   length : s.length = (sourceLength s.cpu).toNat
+
+abbrev OwnedEntry := OwnedEntryWithin outputExtent
+abbrev TightOwnedEntry := OwnedEntryWithin tightOutputExtent
+
+theorem OwnedEntry.tight {s : CallState} (entry : OwnedEntry s) : TightOwnedEntry s :=
+  ⟨CallEntry.tight entry.machine, entry.output, entry.cursor, entry.length⟩
 
 def placementEq (s t : CallState) : Prop :=
   s.code = t.code ∧ s.memory = t.memory ∧ s.output = t.output ∧ s.cursor = t.cursor ∧ s.length = t.length

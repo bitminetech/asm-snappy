@@ -523,10 +523,9 @@ FUNCTION snappy_compress
     ja      92f
     cmpq    $SNAPPY_SCRATCH_COMPRESS, SNAPPY_SCRATCH_SIZE(%r13)
     jb      91f
-    mov     %r12, %rax
-    xor     %edx, %edx
-    mov     $6, %ecx
-    div     %rcx
+    mov     $0xaaaaaaab, %eax
+    imul    %r12, %rax
+    shr     $34, %rax                   /* floor(count / 6), count < 2^32 */
     add     %r12, %rax
     add     $32, %rax                   /* MaxCompressedLength */
     mov     SNAPPY_BL_SIZE(%r14), %rcx

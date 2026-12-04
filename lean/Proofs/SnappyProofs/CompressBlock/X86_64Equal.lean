@@ -23,7 +23,7 @@ private theorem span_agreement {a b : Mem} {p : Val} {len : Nat}
   have values := congrArg UInt8.toBitVec (Option.some.inj equal)
   simpa [spanBytes] using values
 
-private theorem entry_known {a b : CallState} (ea : OwnedEntry a) (eb : OwnedEntry b)
+private theorem entry_known {out : Cpu → Extent} {a b : CallState} (ea : OwnedEntryWithin out a) (eb : OwnedEntryWithin out b)
     (pub : publicEq a b) : AgreeCells (InitialKnown a.cpu) a.cpu.mem b.cpu.mem := by
   obtain ⟨_, dst, slot, length, desc, source, _, sp, link, contents⟩ := pub
   have slots : a.cpu.regs.rdx = b.cpu.regs.rdx := ea.cursor.symm.trans (slot.trans eb.cursor)
@@ -57,7 +57,7 @@ private theorem entry_known {a b : CallState} (ea : OwnedEntry a) (eb : OwnedEnt
     rw [← sp] at link
     exact qword_agreement link inside
 
-private theorem entry_live {a b : CallState} (ea : OwnedEntry a) (eb : OwnedEntry b)
+private theorem entry_live {out : Cpu → Extent} {a b : CallState} (ea : OwnedEntryWithin out a) (eb : OwnedEntryWithin out b)
     (pub : publicEq a b) {site : Site} {next : Cpu} (step : Retirement a.code site a.cpu next) :
     CurrentPublic site a.cpu b.cpu := by
   have address := step.pc_at_site
@@ -76,12 +76,12 @@ private theorem entry_live {a b : CallState} (ea : OwnedEntry a) (eb : OwnedEntr
   cases r <;> simp [offsetUses, entry_live_dependencies, GPR.index, Regs.get] at needed ⊢
   all_goals first | assumption | (exfalso; exact (by decide +kernel : ¬ _) needed)
 
-theorem call_relative {a b u v : CallState} {n m : Nat} {first second : List Access}
-    (ea : OwnedEntry a) (eb : OwnedEntry b) (pub : publicEq a b)
+theorem call_relative_tight {a b u v : CallState} {n m : Nat} {first second : List Access}
+    (ea : TightOwnedEntry a) (eb : TightOwnedEntry b) (pub : publicEq a b)
     (left : runs a u n first) (right : runs b v m second) :
     n = m ∧ first = second ∧ sameOutcome u v := by
   obtain ⟨final, bytes, steps, observed, actual, _, _, _, _, encoded, _, cursor, _, _, _,
-      known, scopedRun, outputKnown, cursorKnown⟩ := compress_block_call ea.machine
+      _, known, scopedRun, outputKnown, cursorKnown⟩ := compress_block_call_tight ea.machine
   obtain ⟨rfl, rfl, rfl⟩ := left.2.deterministic actual
   have other := right.2
   rw [← pub.1] at other
@@ -111,6 +111,12 @@ theorem call_relative {a b u v : CallState} {n m : Nat} {first second : List Acc
     apply spanBytes_eq_of_reads
     intro i inside
     exact cells _ (outputKnown _ ⟨i, inside, rfl⟩)
+
+theorem call_relative {a b u v : CallState} {n m : Nat} {first second : List Access}
+    (ea : OwnedEntry a) (eb : OwnedEntry b) (pub : publicEq a b)
+    (left : runs a u n first) (right : runs b v m second) :
+    n = m ∧ first = second ∧ sameOutcome u v :=
+  call_relative_tight ea.tight eb.tight pub left right
 
 end Snappy.CompressBlock.X86_64
 

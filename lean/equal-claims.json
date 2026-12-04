@@ -1024,6 +1024,39 @@
           "symbol": "_snappy_frame_compress"
         }
       }
+    },
+    {
+      "function": "snappy_compress",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "CompressX86",
+      "expectedModule": "SnappyProofs.Compress.X86_64Expected",
+      "expected": "Snappy.Compress.X86_64.expected",
+      "proofModule": "SnappyProofs.Compress.X86_64Equal",
+      "theorem": "X86_64.snappy_compress.equal",
+      "trustedModules": [
+        "SnappyProofs.Compress.X86_64Public"
+      ],
+      "calls": [
+        {
+          "offset": 202,
+          "callee": "snappy_compress_block"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-wrapper-bytelist-scratch",
+          "symbol": "snappy_compress"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-wrapper-bytelist-scratch",
+          "symbol": "snappy_compress"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-wrapper-bytelist-scratch",
+          "symbol": "_snappy_compress"
+        }
+      }
     }
   ]
 }

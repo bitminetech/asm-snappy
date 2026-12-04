@@ -90,8 +90,8 @@ theorem compress_block_body {p : BlockPlacement} {s : Cpu} (g : Geometry p)
         ScopedPrefix p.code known s t n trace (KnownAfter known trace) ∧ ReadHistory known trace) := by
   let input := inputView s.mem p.source p.length
   by_cases short : s.regs.r9.toNat < 17
-  · have room : 0 + (s.regs.r9.toNat + 3) ≤ SnappyReference.blockBound p.length := by
-      unfold SnappyReference.blockBound
+  · have room : 0 + (s.regs.r9.toNat + 3) ≤ tightOutput p.length := by
+      unfold tightOutput
       rw [entry.length]
       omega
     obtain ⟨t, n, trace, ran, cost, tPC, tLive, tImage, stack, cursor, written, smallTrace, smallCoverage⟩ :=
@@ -116,8 +116,12 @@ theorem compress_block_body {p : BlockPlacement} {s : Cpu} (g : Geometry p)
       simpa using written
     have lengths : output.toList.length = output.size := by
       rw [outputList, outputSize]
+    have tight : output.size ≤ input.size + input.size / 15 + 1 := by
+      unfold output input
+      rw [← entry.source, ← entry.length]
+      exact small_tight s
     have completed : BodyComplete p t input output :=
-      ⟨tLive, tImage, tPC, stack.trans entry.stack, aCursor, by rw [← lengths]; exact outputWrite.contents, reference⟩
+      ⟨tLive, tImage, tPC, stack.trans entry.stack, aCursor, by rw [← lengths]; exact outputWrite.contents, reference, tight⟩
     have frame : BodyFrame p s.mem t.mem output.size :=
       ⟨fun address away _ => outputWrite.outside address (by rwa [lengths])⟩
     unfold bodyRetirementBound

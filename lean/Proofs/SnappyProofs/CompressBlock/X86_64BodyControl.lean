@@ -23,11 +23,11 @@ private theorem inputSize {p : BlockPlacement} {s : Cpu} {input output : ByteArr
     input.size = p.length := by rw [← body.source, inputView_size]
 
 private theorem budget_fits {p : BlockPlacement} {s : Cpu} {input output : ByteArray} (body : BodyState p s input output) :
-    output.size ≤ SnappyReference.blockBound p.length := by
+    output.size ≤ tightOutput p.length := by
   have fits := body.encoder.inRange
   rw [inputSize body] at fits
   have used := body.encoder.budget
-  unfold SnappyReference.blockBound
+  unfold tightOutput
   omega
 
 private theorem table_preserves_body {p : BlockPlacement} {s t : Cpu} {input output : ByteArray} {slots : Nat}

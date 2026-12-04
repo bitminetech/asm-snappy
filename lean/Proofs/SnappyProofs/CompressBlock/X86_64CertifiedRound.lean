@@ -58,7 +58,7 @@ private theorem match_round_literal {p : BlockPlacement} {s : Cpu} {input out : 
 
 private theorem geometry_match_budget {p : BlockPlacement} {s : Cpu} {input out : ByteArray}
     (body : BodyState p s input out) (matchWord : MatchedWord s) (next : s.regs.r13.toNat ≤ s.regs.r14.toNat) :
-    out.size + matchReserve s ≤ SnappyReference.blockBound p.length := by
+    out.size + matchReserve s ≤ tightOutput p.length := by
   have inside := body.encoder.inRange
   rw [input_size body] at inside
   have current := matchWord.fits
@@ -108,7 +108,7 @@ theorem certified_match_round {p : BlockPlacement} {s : Cpu} {input out : ByteAr
   have countFit : literalCount s ≤ 65536 := by unfold literalCount; omega
   have bytesFit : bytes.length ≤ matchReserve s :=
     match_output_limit min (by omega) countFit
-  have outputFits : out.size + bytes.length ≤ SnappyReference.blockBound p.length := by omega
+  have outputFits : out.size + bytes.length ≤ tightOutput p.length := by omega
   have aPosInput : s.regs.r14.toNat + matched ≤ input.size := by
     rw [input_size body, ← body.registers.length]
     omega
@@ -128,7 +128,7 @@ theorem certified_match_round {p : BlockPlacement} {s : Cpu} {input out : ByteAr
       exact actualWrite
     have enough : out.toList.length + bytes.length ≤ 2 ^ 64 := by
       rw [output_size]
-      unfold SnappyReference.blockBound at outputFits
+      unfold tightOutput at outputFits
       have limit := geometry.length
       omega
     have grown := atEnd.extend initial enough

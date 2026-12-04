@@ -46,13 +46,13 @@ private theorem return_not_private (s : Cpu) (i : Nat) (inside : i < 8) :
     Nat.mod_eq_of_lt (by omega : j < 2 ^ 64)] at same
   omega
 
-private theorem frame_protected {ram : UserRAM} {base : Val} {s : Cpu} (entry : CallEntry ram base s)
+private theorem frame_protected {ram : UserRAM} {base : Val} {s : Cpu} (entry : TightCallEntry ram base s)
     {before after : Mem} {bytes : Nat} (frame : BodyFrame (blockPlacement base s) before after bytes)
-    (fits : bytes ≤ SnappyReference.blockBound (sourceLength s).toNat)
+    (fits : bytes ≤ tightOutput (sourceLength s).toNat)
     (region : Extent) (known : region = stackExtent s ∨ region = returnExtent s)
     (address : Val) (inside : region.contains address) :
     after.read address = before.read address := by
-  have out : (outputExtent s).separate region := by
+  have out : (tightOutputExtent s).separate region := by
     rcases known with rfl | rfl <;> exact entry.separation.output _ (by simp)
   have table : (tableExtent s).separate region := by
     rcases known with rfl | rfl <;> exact entry.separation.table _ (by simp)
@@ -64,7 +64,7 @@ private theorem frame_protected {ram : UserRAM} {base : Val} {s : Cpu} (entry : 
     apply table _ (table_address_in s mapped hj)
     exact equal ▸ inside
 
-private theorem cursor_keeps {ram : UserRAM} {base : Val} {s : Cpu} (entry : CallEntry ram base s)
+private theorem cursor_keeps {ram : UserRAM} {base : Val} {s : Cpu} (entry : TightCallEntry ram base s)
     (m : Mem) (value : Val) (region : Extent)
     (known : region = stackExtent s ∨ region = returnExtent s)
     (address : Val) (inside : region.contains address) :
@@ -78,14 +78,15 @@ set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
 /-- The callable linked x86-64 compressor terminates at its caller's
 return link, restores the SysV registers and publishes a valid encoding. -/
-theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : CallEntry ram base s) :
+theorem compress_block_call_tight {ram : UserRAM} {base : Val} {s : Cpu} (entry : TightCallEntry ram base s) :
     ∃ t bytes n trace, Invocation base s t n trace ∧ n ≤ callRetirementBound (sourceLength s).toNat ∧
       t.ms = none ∧ t.regs.rax = 0 ∧ PreservesCaller s t ∧
       SnappyReference.blockElementsEncoding (callInput s) bytes ∧
       spanBytes t.mem (outputBase s) bytes.size = bytes.toList ∧
       t.mem.readSize .q s.regs.rdx = outputBase s + BitVec.ofNat 64 bytes.size ∧
       (∀ loc, OutsideCallWrites s bytes.size loc → t.mem.read loc = s.mem.read loc) ∧
-      DataTrace (CallReadByte s) (CallWriteByte s) trace ∧ ReadHistory (InitialKnown s) trace ∧
+      DataTrace (CallReadByte s) (TightCallWriteByte s) trace ∧ ReadHistory (InitialKnown s) trace ∧
+      bytes.size ≤ (sourceLength s).toNat + (sourceLength s).toNat / 15 + 1 ∧
       ∃ learned, ScopedInvocation base (InitialKnown s) s t n trace learned ∧
         (∀ loc, ContainsByte (outputBase s) bytes.size loc → learned loc) ∧
         (∀ loc, (cursorExtent s).contains loc → learned loc) := by
@@ -108,10 +109,14 @@ theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : Call
     apply prepared.memory
     exact fun touch => entry.separation.stack (inputExtent s) (by simp) _ touch ⟨i, hi, rfl⟩
   have referenceSpec := original ▸ complete.reference
-  have sizeFits : bytes.size ≤ SnappyReference.blockBound (sourceLength s).toNat := by
-    have fit := referenceSpec.1
-    rw [callInput, inputView_size] at fit
+  have outputBound : bytes.size ≤ (sourceLength s).toNat + (sourceLength s).toNat / 15 + 1 := by
+    have fit := complete.tight
+    rw [inputView_size] at fit
     exact fit
+  have sizeFits : bytes.size ≤ tightOutput (sourceLength s).toNat := by
+    unfold tightOutput
+    have le : (sourceLength s).toNat / 15 ≤ (sourceLength s).toNat / 6 := by omega
+    omega
   have bStack : b.regs.rsp = s.regs.rsp - 56#64 := complete.stack
   have aStack : a.regs.rsp = s.regs.rsp - 56#64 := prepared.sp
   have sameStack : b.regs.rsp = a.regs.rsp := bStack.trans aStack.symm
@@ -200,7 +205,7 @@ theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : Call
     rcases read with descriptor | cursor
     · exact .inr (.inl descriptor)
     · exact .inr (.inr (.inl cursor))
-  refine ⟨t, bytes, 11 + (n₂ + 11), first ++ (second ++ third), ran, ?_, alive, status, preserves, referenceSpec, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨t, bytes, 11 + (n₂ + 11), first ++ (second ++ third), ran, ?_, alive, status, preserves, referenceSpec, ?_, ?_, ?_, ?_, ?_, outputBound, ?_⟩
   · unfold callRetirementBound
     change n₂ ≤ bodyRetirementBound (sourceLength s).toNat at bodyCost
     omega
@@ -209,7 +214,7 @@ theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : Call
     intro i hi
     rw [exactMemory]
     apply preserve_read_outside_writeN
-    have output : (outputExtent s).contains (outputBase s + BitVec.ofNat 64 i) := ⟨i, Nat.lt_of_lt_of_le hi sizeFits, rfl⟩
+    have output : (tightOutputExtent s).contains (outputBase s + BitVec.ofNat 64 i) := ⟨i, Nat.lt_of_lt_of_le hi sizeFits, rfl⟩
     exact entry.separation.output (cursorExtent s) (by simp) _ output
   · rw [exactMemory, read_saved_word]
     exact complete.cursor
@@ -222,21 +227,21 @@ theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : Call
       rintro ⟨j, hj, hit⟩
       exact away.2.1 (hit.symm ▸ table_address_in s hi hj)
     exact (bodyFrame.unaffected _ away.1 outsideTable).trans (prepared.memory _ away.2.2.2)
-  · have startData : DataTrace (CallReadByte s) (CallWriteByte s) first := by
+  · have startData : DataTrace (CallReadByte s) (TightCallWriteByte s) first := by
       apply prologueTrace.weaken
       · rintro addr (descriptor | cursor)
         · exact ⟨descriptorExtent s, by simp, descriptor⟩
         · exact ⟨cursorExtent s, by simp, cursor⟩
       · exact fun addr stack => ⟨stackExtent s, by simp, stack⟩
-    have middleData : DataTrace (CallReadByte s) (CallWriteByte s) second := by
+    have middleData : DataTrace (CallReadByte s) (TightCallWriteByte s) second := by
       apply bodyTrace.weaken
       · rintro address (source | scratch)
         · exact ⟨inputExtent s, by simp, source⟩
         · exact ⟨tableExtent s, by simp, scratch⟩
       · rintro address (output | scratch)
-        · exact ⟨outputExtent s, by simp, output⟩
+        · exact ⟨tightOutputExtent s, by simp, output⟩
         · exact ⟨tableExtent s, by simp, scratch⟩
-    have endData : DataTrace (CallReadByte s) (CallWriteByte s) third := by
+    have endData : DataTrace (CallReadByte s) (TightCallWriteByte s) third := by
       apply epilogueTrace.weaken
       · rintro loc ⟨i, hi, equal⟩
         by_cases privateStack : i < 56
@@ -296,5 +301,22 @@ theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : Call
       change ContainsByte s.regs.rdx 8 loc at inside
       rw [← spill] at inside
       exact cursorKnown loc inside
+
+/-- The registered leaf accepts the documented standalone output grant. -/
+theorem compress_block_call {ram : UserRAM} {base : Val} {s : Cpu} (entry : CallEntry ram base s) :
+    ∃ t bytes n trace, Invocation base s t n trace ∧ n ≤ callRetirementBound (sourceLength s).toNat ∧
+      t.ms = none ∧ t.regs.rax = 0 ∧ PreservesCaller s t ∧
+      SnappyReference.blockElementsEncoding (callInput s) bytes ∧
+      spanBytes t.mem (outputBase s) bytes.size = bytes.toList ∧
+      t.mem.readSize .q s.regs.rdx = outputBase s + BitVec.ofNat 64 bytes.size ∧
+      (∀ loc, OutsideCallWrites s bytes.size loc → t.mem.read loc = s.mem.read loc) ∧
+      DataTrace (CallReadByte s) (CallWriteByte s) trace ∧ ReadHistory (InitialKnown s) trace ∧
+      ∃ learned, ScopedInvocation base (InitialKnown s) s t n trace learned ∧
+        (∀ loc, ContainsByte (outputBase s) bytes.size loc → learned loc) ∧
+        (∀ loc, (cursorExtent s).contains loc → learned loc) := by
+  obtain ⟨t, bytes, n, trace, run, cost, live, status, abi, reference, output, cursor, retained,
+    access, history, _, known⟩ := compress_block_call_tight entry.tight
+  exact ⟨t, bytes, n, trace, run, cost, live, status, abi, reference, output, cursor, retained,
+    access.weaken (fun _ read => read) (fun _ write => TightCallWriteByte.widen write), history, known⟩
 
 end Snappy.CompressBlock.X86_64
