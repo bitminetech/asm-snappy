@@ -150,7 +150,7 @@ def check_theorems(args, claims, image):
     modules = {claim["expectedModule"] for claim in claims if claim["isa"] != "riscv64"}
     modules.update(module for claim in claims for module in claim.get("trustedModules", []))
     targets = sorted(f"+{module}:olean" for module in modules)
-    subprocess.run(["lake", "build", "+SnappyModels:olean", *targets], cwd=trusted, check=True)
+    subprocess.run(["lake", "build", "SnappyModels", *targets], cwd=trusted, check=True)
     lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=trusted, text=True).strip()
     lean = Path(shutil.which("lean")).resolve()
     version = subprocess.check_output([str(lean), "--version"], text=True)
