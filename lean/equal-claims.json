@@ -243,6 +243,80 @@
           "linkedAlignment": 4
         }
       }
+    },
+    {
+      "function": "snappy_read_length",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "ReadLength",
+      "expectedModule": "SnappyProofs.ReadLength.RISCV64Expected",
+      "expected": "Snappy.ReadLength.RISCV64.contract",
+      "proofModule": "SnappyProofs.ReadLength.RISCV64Equal",
+      "theorem": "RISCV64.snappy_read_length.equal",
+      "trustedModules": [
+        "SnappyProofs.Baseline",
+        "SnappyProofs.ReadLength.PublicPreamble"
+      ],
+      "riscvModules": [
+        "SnappyProofs.RISCV64Scalar",
+        "SnappyProofs.RISCV64Memory",
+        "SnappyProofs.ReadLength.RISCV64Compressed",
+        "SnappyProofs.ReadLength.RISCV64ScalarSteps",
+        "SnappyProofs.ReadLength.RISCV64Arithmetic",
+        "SnappyProofs.ReadLength.RISCV64Data",
+        "SnappyProofs.ReadLength.RISCV64Schedule",
+        "SnappyProofs.ReadLength.RISCV64Entry",
+        "SnappyProofs.ReadLength.RISCV64Decode",
+        "SnappyProofs.ReadLength.RISCV64Image",
+        "SnappyProofs.ReadLength.RISCV64ReadEncoding",
+        "SnappyProofs.RISCV64Fetch",
+        "SnappyProofs.ReadLength.RISCV64Fetched",
+        "SnappyProofs.ReadLength.RISCV64FetchedPrefix",
+        "SnappyProofs.ReadLength.RISCV64Prologue",
+        "SnappyProofs.ReadLength.RISCV64Guards",
+        "SnappyProofs.ReadLength.RISCV64Byte",
+        "SnappyProofs.ReadLength.RISCV64Transfer",
+        "SnappyProofs.ReadLength.RISCV64Cursor",
+        "SnappyProofs.ReadLength.RISCV64Epilogue",
+        "SnappyProofs.ReadLength.RISCV64Publish",
+        "SnappyProofs.ReadLength.RISCV64GroupPrefix",
+        "SnappyProofs.ReadLength.RISCV64Value",
+        "SnappyProofs.ReadLength.RISCV64GroupTail",
+        "SnappyProofs.ReadLength.RISCV64Overflow",
+        "SnappyProofs.ReadLength.RISCV64Group",
+        "SnappyProofs.ReadLength.RISCV64Loop",
+        "SnappyProofs.ReadLength.RISCV64Alignment",
+        "SnappyProofs.ReadLength.RISCV64Invocation",
+        "SnappyProofs.ReadLength.RISCV64ABI",
+        "SnappyProofs.ReadLength.RISCV64PrefixInvocation",
+        "SnappyProofs.ReadLength.RISCV64FetchedCursor",
+        "SnappyProofs.ReadLength.RISCV64FetchedByte",
+        "SnappyProofs.ReadLength.RISCV64FetchedStraight",
+        "SnappyProofs.ReadLength.RISCV64FetchedBranches",
+        "SnappyProofs.ReadLength.RISCV64FetchedGroupPrefix",
+        "SnappyProofs.ReadLength.RISCV64FetchedTail",
+        "SnappyProofs.ReadLength.RISCV64FetchedGroup",
+        "SnappyProofs.ReadLength.RISCV64FetchedLoop",
+        "SnappyProofs.ReadLength.RISCV64Footprint",
+        "SnappyProofs.ReadLength.RISCV64ImageFrame",
+        "SnappyProofs.ReadLength.RISCV64WritableFetch",
+        "SnappyProofs.ReadLength.RISCV64FetchedStore",
+        "SnappyProofs.ReadLength.RISCV64FetchedStatus",
+        "SnappyProofs.ReadLength.RISCV64FetchedPublish",
+        "SnappyProofs.ReadLength.RISCV64Deterministic",
+        "SnappyProofs.ReadLength.RISCV64FetchedInvocation",
+        "SnappyProofs.ReadLength.RISCV64Expected",
+        "SnappyProofs.ReadLength.RISCV64ContractSafety",
+        "SnappyProofs.ReadLength.RISCV64Outcome"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-riscv64-lp64d-core-leaf-ordinary-ram",
+          "symbol": "snappy_read_length",
+          "executableExtent": 76,
+          "linkedAlignment": 4
+        }
+      }
     }
   ]
 }

@@ -350,6 +350,12 @@ are public. The remaining bytes and previous output contents may vary.
   additionally accounts for the readable return-address slot and the
   stack-pointer change at return.
 
+- RISC-V `equal` for Linux. The
+  [expected RV64 LP64D core contract](../../lean/Proofs/SnappyProofs/ReadLength/RISCV64Expected.lean)
+  checks the loaded Sail instructions, public preamble trace and physical RAM
+  accesses against the EthLib reader. The loader grants 76 executable bytes
+  for the 74-byte instruction image and the possible final word fetch.
+
 ## Function `snappy_uncompress_block`
 
 Decodes the elements of a block, after its header, into exactly the output range.
