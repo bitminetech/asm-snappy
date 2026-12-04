@@ -97,6 +97,12 @@ may vary.
   binds the success and refusal paths to the fixed sizing image. The
   caller's return link and aligned stack establish the return boundary.
 
+- RISC-V `equal` for Linux. The
+  [expected RV64 LP64D core contract](../../lean/Proofs/SnappyProofs/CompressSize/RISCV64Expected.lean)
+  uses the actual Sail fetch and scalar retirement model. The caller grants
+  the separate header and output word in ordinary RAM. The executable grant
+  includes the full word fetched at the final compressed return.
+
 ## Function `snappy_compress`
 
 Compresses bytes into one Snappy block.

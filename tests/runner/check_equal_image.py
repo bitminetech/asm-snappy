@@ -140,7 +140,7 @@ def relocate_arm64_calls(binary, address, body, relocations, calls):
     return out, made
 
 
-def check_load_fixups(binary, address, size, os_name):
+def check_load_fixups(binary, address, size, executable_extent, os_name):
     private = objdump(binary, "-p") if os_name != "macos" else ""
     if os_name == "linux":
         reloc = subprocess.check_output(["llvm-readobj", "--relocations", "--expand-relocs", str(binary)], text=True)
@@ -148,7 +148,7 @@ def check_load_fixups(binary, address, size, os_name):
         bases = [int(offset, 16) for offset in offsets]
         loads = re.findall(r"^\s*LOAD off\s+0x[0-9a-f]+ vaddr 0x([0-9a-f]+).*\n"
                            r"\s*filesz 0x([0-9a-f]+) memsz 0x[0-9a-f]+ flags r-x$", private, re.M)
-        if sum(int(base, 16) <= address and address + size <= int(base, 16) + int(length, 16)
+        if sum(int(base, 16) <= address and address + executable_extent <= int(base, 16) + int(length, 16)
                for base, length in loads) != 1:
             raise ValueError(f"{binary}: image is outside the executable LOAD mapping")
     elif os_name == "windows":
@@ -160,7 +160,7 @@ def check_load_fixups(binary, address, size, os_name):
         headers = objdump(binary, "--macho", "--private-headers")
         (start, length), = re.findall(r"segname __TEXT\s+vmaddr (0x[0-9a-f]+).*?filesize (\d+)"
                                       r"\s+maxprot r-x\s+initprot r-x", headers, re.S)
-        if not int(start, 16) <= address < address + size <= int(start, 16) + int(length):
+        if not int(start, 16) <= address < address + executable_extent <= int(start, 16) + int(length):
             raise ValueError(f"{binary}: image is outside the executable __TEXT mapping")
         if "LC_DYLD_CHAINED_FIXUPS" in headers:
             raise ValueError(f"{binary}: chained fixups require separate validation")
@@ -170,17 +170,24 @@ def check_load_fixups(binary, address, size, os_name):
         raise ValueError(f"{binary}: relocation or load fixup can touch the reviewed image")
 
 
-def verify(binary, symbol, expected, isa, os_name, archive, calls):
+def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_extent=None, linked_alignment=None):
     format_name = ARCH[isa][SYSTEMS.index(os_name)]
     section = "__text" if os_name == "macos" else ".text"
     section_headers = objdump(binary, "-h")
     if section_headers.count(f"file format {format_name}\n") != 1:
         raise ValueError(f"{binary}: expected a single {format_name} image")
     address = symbol_address(binary, symbol)
+    if linked_alignment is not None and (
+            archive or type(linked_alignment) is not int or linked_alignment <= 0 or address % linked_alignment):
+        raise ValueError(f"{binary}: incompatible linked alignment for {symbol}")
     (length, vma), = re.findall(rf"^\s*\d+ {section}\s+([0-9a-f]+) ([0-9a-f]+) TEXT$", section_headers, re.M)
     start, data = section_bytes(binary, section)
     offset = address - start
-    if start != int(vma, 16) or not 0 <= offset <= len(data) - len(expected) or offset + len(expected) > int(length, 16):
+    size = len(expected)
+    extent = size if executable_extent is None else executable_extent
+    if type(extent) is not int or extent < size:
+        raise ValueError(f"{binary}: executable extent is shorter than the reviewed image")
+    if start != int(vma, 16) or not 0 <= offset <= len(data) - extent or offset + extent > int(length, 16):
         raise ValueError(f"{binary}: {symbol} is outside the executable section")
     body = data[offset:offset + len(expected)]
     applied = []
@@ -194,13 +201,19 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls):
         elif relocations:
             raise ValueError(f"{binary}: unmodeled archive relocation in {symbol}")
     else:
-        check_load_fixups(binary, address, len(expected), os_name)
+        check_load_fixups(binary, address, size, extent, os_name)
     if body != expected:
         raise ValueError(f"{binary}: bytes at {symbol} differ from the reviewed Lean image")
     verify_calls(binary, address, body, isa, calls)
-    return {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
-            "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
-            "length": len(expected), "localRelocations": applied}
+    record = {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
+              "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
+              "length": size, "localRelocations": applied}
+    if not archive:
+        record["executableExtent"] = extent
+        record["fetchPadding"] = data[offset + size:offset + extent].hex()
+        if linked_alignment is not None:
+            record["linkedAlignment"] = linked_alignment
+    return record
 
 
 def images(build, claim, scope):
@@ -223,7 +236,8 @@ def images(build, claim, scope):
         checked[f"{os_name}-{isa}"] = {
             "profile": profile["abi"],
             "loadMapping": "pc = linkedAddress + loader slide; instruction offsets unchanged",
-            "runner": verify(runner, symbol, expected, isa, os_name, False, targets),
+            "runner": verify(runner, symbol, expected, isa, os_name, False, targets,
+                             profile.get("executableExtent"), profile.get("linkedAlignment")),
             "archive": verify(archive, symbol, expected, isa, os_name, True, targets),
         }
     return checked

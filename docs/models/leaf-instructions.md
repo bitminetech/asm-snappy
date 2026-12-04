@@ -6,6 +6,7 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
 
 - ARM64 model from [Google DeepMind `code-verification` at `b0f729a`](https://github.com/google-deepmind/code-verification/tree/b0f729accbc21a0413e7ca4e1da43fa45b5f2e1b/arm64-semantics/Arm64).
 - x86-64 model from [`x86lean` at `2a32a6e`](https://github.com/jyh/x86lean/tree/2a32a6ec0b5ddfe625f3720ac647082830390917), used by the [block sizing execution proof](../../lean/Proofs/SnappyProofs/CompressSize/X86_64Execution.lean).
+- RV64 model from [`sail-riscv-lean` at `51c635c`](https://github.com/opencompl/sail-riscv-lean/tree/51c635c460125ac87955d061fcd902ce03b8011f) with [`lean-sail` at `0794631`](https://github.com/rems-project/lean-sail/tree/079463134b9c50450b8393e1566a09fc492a34d9). The [Lean 4.36.0 build](../../lean/Models/riscv/build-riscv.sh) elaborates the pinned Sail definitions and uses the [asm-crypto scalar platform profile](https://github.com/bitminetech/asm-crypto/blob/1e94a58415b9c69c17ea0395cb23c97ef98a54a2/lean/Models/SailPlatform/LeanRV64D/RiscvExtras.lean). The build extracts the exact RVFI packet field accessor used by instruction fetch and disables native code generation for proof-only model definitions.
 - [Length reader image](../../lean/Models/SnappyModels/ReadLength.lean) and [framed sizing image](../../lean/Models/SnappyModels/FrameCompressSize.lean).
 - [Block sizing images for all three ISAs](../../lean/Models/SnappyModels/CompressSize.lean).
 - [CRC table image](../../lean/Models/SnappyModels/Crc32cTable.lean).
@@ -21,6 +22,7 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
 
 - AArch64 words are little-endian. The x86-64 and RISC-V images list bytes in increasing address order.
 - RISC-V branch and jump bytes are taken from the linked ELF after the local relocations are applied.
+- The Linux RV64 leaf proofs use Sail's sequential ordinary-RAM profile with its checked physical access conditions. The artifact checker records linked entry alignment and executable bytes needed by Sail's word and halfword fetches.
 - Correspondence of the assembler, linker, and disassembler to the executed instructions is trusted in comparisons of the images to build output.
 
 ## Equal claims

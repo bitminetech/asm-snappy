@@ -163,6 +163,86 @@
           "symbol": "snappy_read_length"
         }
       }
+    },
+    {
+      "function": "snappy_compress_size",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "CompressSize",
+      "expectedModule": "SnappyProofs.CompressSize.RISCV64Expected",
+      "expected": "Snappy.CompressSize.RISCV64.expected",
+      "proofModule": "SnappyProofs.CompressSize.RISCV64Equal",
+      "theorem": "RISCV64.snappy_compress_size.equal",
+      "trustedModules": [
+        "SnappyProofs.Baseline",
+        "SnappyProofs.CompressSize.EthLib"
+      ],
+      "riscvModules": [
+        "SnappyProofs.RISCV64Scalar",
+        "SnappyProofs.RISCV64Control",
+        "SnappyProofs.RISCV64Memory",
+        "SnappyProofs.RISCV64Fetch",
+        "SnappyProofs.RISCV64Path",
+        "SnappyProofs.CompressSize.RISCV64Decode",
+        "SnappyProofs.CompressSize.RISCV64Linked",
+        "SnappyProofs.CompressSize.RISCV64Replay",
+        "SnappyProofs.CompressSize.RISCV64Arithmetic",
+        "SnappyProofs.CompressSize.RISCV64Setup",
+        "SnappyProofs.CompressSize.RISCV64Finish",
+        "SnappyProofs.CompressSize.RISCV64Execution"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-riscv64-lp64d-core-leaf-ordinary-ram",
+          "symbol": "snappy_compress_size",
+          "executableExtent": 64,
+          "linkedAlignment": 4
+        }
+      }
+    },
+    {
+      "function": "snappy_frame_compress_size",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "FrameCompressSize",
+      "expectedModule": "SnappyProofs.FrameCompressSize.RISCV64Expected",
+      "expected": "Snappy.FrameCompressSize.RISCV64.contract",
+      "proofModule": "SnappyProofs.FrameCompressSize.RISCV64Equal",
+      "theorem": "RISCV64.snappy_frame_compress_size.equal",
+      "trustedModules": [
+        "SnappyProofs.Baseline",
+        "SnappyProofs.ARM64Memory",
+        "SnappyProofs.CompressSize.EthLib",
+        "SnappyProofs.FrameCompressSize.EthLib"
+      ],
+      "riscvModules": [
+        "SnappyProofs.RISCV64Scalar",
+        "SnappyProofs.RISCV64Control",
+        "SnappyProofs.RISCV64Memory",
+        "SnappyProofs.RISCV64Fetch",
+        "SnappyProofs.RISCV64Path",
+        "SnappyProofs.CompressSize.RISCV64Decode",
+        "SnappyProofs.CompressSize.RISCV64Linked",
+        "SnappyProofs.CompressSize.RISCV64Replay",
+        "SnappyProofs.CompressSize.RISCV64Arithmetic",
+        "SnappyProofs.CompressSize.RISCV64Setup",
+        "SnappyProofs.FrameCompressSize.RISCV64Decode",
+        "SnappyProofs.FrameCompressSize.RISCV64Schedule",
+        "SnappyProofs.FrameCompressSize.RISCV64Arithmetic",
+        "SnappyProofs.FrameCompressSize.RISCV64Replay",
+        "SnappyProofs.FrameCompressSize.RISCV64Setup",
+        "SnappyProofs.FrameCompressSize.RISCV64Round",
+        "SnappyProofs.FrameCompressSize.RISCV64Finish",
+        "SnappyProofs.FrameCompressSize.RISCV64Execution"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-riscv64-lp64d-core-leaf-ordinary-ram",
+          "symbol": "snappy_frame_compress_size",
+          "executableExtent": 40,
+          "linkedAlignment": 4
+        }
+      }
     }
   ]
 }

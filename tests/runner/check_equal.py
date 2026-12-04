@@ -37,7 +37,10 @@ def read_scope(trusted):
         for field in ("image", "expectedModule", "expected", "proofModule", "theorem"):
             if not IDENT.fullmatch(claim[field]):
                 raise ValueError(f"{key}: invalid Lean identifier {claim[field]!r}")
-        trusted_modules = claim.get("trustedModules", [])
+        riscv_modules = claim.get("riscvModules", [])
+        if riscv_modules and key[1] != "riscv64":
+            raise ValueError(f"{key}: RISC-V model modules on a different target")
+        trusted_modules = claim.get("trustedModules", []) + riscv_modules
         if any(not IDENT.fullmatch(module) or not module.startswith("SnappyProofs.")
                for module in trusted_modules):
             raise ValueError(f"{key}: invalid trusted module")
@@ -118,19 +121,42 @@ def docker(image, directory, mounts):
     return command + [image]
 
 
+def build_riscv_scope(trusted, claims, lean, lean_path):
+    riscv = [claim for claim in claims if claim["isa"] == "riscv64"]
+    if not riscv:
+        return lean_path
+    model = trusted / ".lake/riscv-model"
+    subprocess.run(["sh", str(trusted / "lean/Models/riscv/build-riscv.sh"), str(model)], check=True)
+    lean_path = ":".join((lean_path, str(model / ".lake/build/lib/lean"),
+                          str(model / "lean-sail/.lake/build/lib/lean")))
+    source = trusted / "lean/Proofs"
+    target = trusted / ".lake/build/lib/lean"
+    modules = dict.fromkeys(module for claim, _ in ordered_scope(riscv)
+                            for module in [*claim.get("riscvModules", []), claim["expectedModule"]])
+    for module in modules:
+        path = Path(*module.split(".")).with_suffix(".lean")
+        output = (target / path).with_suffix(".olean")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([str(lean), "-DwarningAsError=true", "--tstack=400000", "-R", str(source),
+                        "-o", str(output), str(source / path)], env={**os.environ, "LEAN_PATH": lean_path},
+                       check=True)
+    return lean_path
+
+
 def check_theorems(args, claims, image):
     if not claims:
         return
     trusted = args.trusted
-    modules = {claim["expectedModule"] for claim in claims}
+    modules = {claim["expectedModule"] for claim in claims if claim["isa"] != "riscv64"}
     modules.update(module for claim in claims for module in claim.get("trustedModules", []))
     targets = sorted(f"+{module}:olean" for module in modules)
-    subprocess.run(["lake", "build", *targets], cwd=trusted, check=True)
+    subprocess.run(["lake", "build", "+SnappyModels:olean", *targets], cwd=trusted, check=True)
     lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=trusted, text=True).strip()
     lean = Path(shutil.which("lean")).resolve()
     version = subprocess.check_output([str(lean), "--version"], text=True)
     if not version.startswith("Lean (version 4.36.0,"):
         raise ValueError(f"unexpected Lean toolchain: {version}")
+    lean_path = build_riscv_scope(trusted, claims, lean, lean_path)
     with tempfile.TemporaryDirectory(prefix="snappy-proof-") as scratch:
         bank = Path(scratch) / "checked"
         for claim, callees in ordered_scope(claims):
@@ -166,8 +192,9 @@ def check_theorems(args, claims, image):
                 mounts = ((audit, "ro"), (trusted, "ro"), (lean.parent.parent, "ro"))
                 compile_cmd = docker(image, candidate, ((candidate, "rw"), *mounts))
                 output = source.with_suffix(".olean")
+                stack = "--tstack=400000" if claim["isa"] == "riscv64" else "--tstack=120000"
                 subprocess.run(compile_cmd + ["env", lean_path_env, str(lean), "-DwarningAsError=true",
-                                              "--tstack=120000", "-R", str(candidate), "-o", str(output), str(source)],
+                                              stack, "-R", str(candidate), "-o", str(output), str(source)],
                                check=True)
                 copied = []
                 for extension in ("", ".server", ".private"):
@@ -183,7 +210,7 @@ def check_theorems(args, claims, image):
                 command = docker(image, audit, mounts)
                 command += ["env", lean_path_env, f"PATH={lean.parent}:/usr/bin:/bin"]
                 checker = trusted / "tests/runner/lean/CheckEqual.lean"
-                subprocess.run(command + [str(lean), "-DwarningAsError=true", "--run", str(checker),
+                subprocess.run(command + [str(lean), "-DwarningAsError=true", stack, "--run", str(checker),
                                           module, claim["expectedModule"], claim["theorem"], claim["expected"]], check=True)
                 subprocess.run(command + [str(lean.with_name("leanchecker")), "--fresh", module], check=True)
                 for artifact in copied:

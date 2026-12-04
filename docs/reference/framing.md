@@ -90,6 +90,12 @@ The count and argument addresses are public. The function may disclose the size 
   includes the return-address slot and the independent memory grants. Windows
   callers invoke this core entry with the documented System V convention.
 
+- RISC-V `equal` for Linux. The
+  [expected RV64 LP64D core contract](../../lean/Proofs/SnappyProofs/FrameCompressSize/RISCV64Expected.lean)
+  covers both overflow branches and the successful output store. The caller
+  grants the public count and separate output word in ordinary RAM. The loader
+  provides the aligned 40-byte executable image.
+
 ## Function `snappy_frame_compress`
 
 Compresses bytes into a framed stream.
