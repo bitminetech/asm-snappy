@@ -302,6 +302,16 @@ snappy_uncompress(compressed, uncompressed) -> status
 
 - [`SnappyReference.uncompress`](../../lean/Reference/SnappyReference/Block.lean)
 
+### Equal proof
+
+- The [ARM64 contract](../../lean/Proofs/SnappyProofs/Uncompress/ARM64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/Uncompress/ARM64Equal.lean)
+  cover the linked wrapper on Linux, Windows, and macOS. The caller provides
+  separate ByteList grants and a 128-byte stack frame. The wrapper establishes
+  the checked reader and decoder contracts at both local calls. The public
+  trace is determined by the preamble and element metadata, buffer geometry,
+  and the incoming ABI state. Literal data and previous output bytes may vary.
+
 ## Function `snappy_read_length`
 
 Decodes the varint length header at the start of a block.
