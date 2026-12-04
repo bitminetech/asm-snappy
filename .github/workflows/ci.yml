@@ -288,6 +288,7 @@ jobs:
           path: |
             README.md
             docs/reference/
+            docs/heatmap/
           if-no-files-found: error
       - name: Commit the tick tables and README panels
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

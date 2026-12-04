@@ -280,6 +280,7 @@ snappy_read_length(src, length) -> status
 ### Caller must
 
 - Pass a `Span` of readable bytes.
+- Provide a separate writable `Length` record through return.
 
 ### Function does
 
@@ -291,6 +292,11 @@ snappy_read_length(src, length) -> status
 - Reads outside `src`.
 - Writes outside `length`.
 - Makes an OS call.
+
+### Confidentiality
+
+The span descriptor, input extent, addresses and up to the first five bytes
+are public. The remaining bytes and previous output contents may vary.
 
 ### Limits
 
@@ -306,6 +312,14 @@ snappy_read_length(src, length) -> status
 ### Reference
 
 - [`SnappyReference.readLength`](../../lean/Reference/SnappyReference/Block.lean)
+
+### Proof claims
+
+- ARM64 `equal` for Linux, Windows and macOS. The
+  [expected callable contract](../../lean/Proofs/SnappyProofs/ReadLength/ARM64Contract.lean)
+  connects the exact fetched execution and its access trace to EthLib's
+  length reader. The caller establishes the read and write grants through
+  return and supplies the entry and continuation addresses.
 
 ## Function `snappy_uncompress_block`
 

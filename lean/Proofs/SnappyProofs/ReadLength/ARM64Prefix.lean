@@ -1,3 +1,4 @@
+import SnappyModels.ReadLengthARM64Trace
 import SnappyModels.ReadLengthARM64
 import SnappyProofs.ReadLength.ARM64Decode
 
@@ -10,15 +11,16 @@ theorem stepAt {base : Addr} {s : State} {index : Fin Image.arm64Words.length}
     (loaded : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
     (decoded : decode Image.arm64Words[index] = some inst) :
-    Step (program base) s ((program base).evalInst inst s) := by
+    Retirement base (observedSite base index.val s) s ((program base).evalInst inst s) := by
   obtain ⟨aligned, executable, bytes⟩ := loaded index
-  refine .exec running ?_
-  rw [pc]
-  change (if (base + BitVec.ofNat 64 (4 * index.val)).toNat % 4 ≠ 0 then none
-    else if !(s.mem.canExec (base + BitVec.ofNat 64 (4 * index.val)) 4) then none
-    else decode (s.mem.read32 (base + BitVec.ofNat 64 (4 * index.val)))) = some inst
-  rw [ite_eq_right (not_not_intro aligned)]
-  simpa only [executable, Bool.not_true, Bool.false_eq_true, ite_false, bytes] using decoded
+  have fetch : (program base).fetchMem s.mem s.pc = some inst := by
+    rw [pc]
+    change (if (base + BitVec.ofNat 64 (4 * index.val)).toNat % 4 ≠ 0 then none
+      else if !(s.mem.canExec (base + BitVec.ofNat 64 (4 * index.val)) 4) then none
+      else decode (s.mem.read32 (base + BitVec.ofNat 64 (4 * index.val)))) = some inst
+    rw [ite_eq_right (not_not_intro aligned)]
+    simpa only [executable, Bool.not_true, Bool.false_eq_true, ite_false, bytes] using decoded
+  exact ⟨.exec running fetch, index, inst, pc, fetch, decoded, rfl, rfl⟩
 
 private def descriptorLoad : Instr := .ldp .W64 false .x2 .x3 (.Offset .x0 0)
 
@@ -49,19 +51,19 @@ theorem enter_steps {base : Addr} {s : State}
     (pc : s.pc = base)
     (first : s.mem.canRead (s.readReg64 .x0) 8 = true)
     (second : s.mem.canRead (s.readReg64 .x0 + 8#64) 8 = true) :
-    Steps (program base) s (enter s) := by
+    Path base (prologue base s.sp (s.readReg64 .x0)) s (enter s) := by
   have ls := stepAt (index := ⟨0, by decide⟩) (inst := descriptorLoad) loaded running
     (by simpa using pc) (by decide +kernel)
   rw [evalDescriptor base s first second] at ls
-  have c4 : Step (program base) (loadDescriptor s) (clearReg .x4 (loadDescriptor s)) :=
+  have c4 : Retirement base (observedSite base 1 (loadDescriptor s)) (loadDescriptor s) (clearReg .x4 (loadDescriptor s)) :=
     stepAt (index := ⟨1, by decide⟩) (inst := clear .x4) loaded running
       (by simp [loadDescriptor, State.advancePC, State.writeReg64, pc]) (by decide +kernel)
-  have c5 : Step (program base) (clearReg .x4 (loadDescriptor s))
+  have c5 : Retirement base (observedSite base 2 (clearReg .x4 (loadDescriptor s))) (clearReg .x4 (loadDescriptor s))
       (clearReg .x5 (clearReg .x4 (loadDescriptor s))) :=
     stepAt (index := ⟨2, by decide⟩) (inst := clear .x5) loaded running
       (by simp [clearReg, loadDescriptor, State.advancePC, State.writeReg64, pc, BitVec.add_assoc])
       (by decide +kernel)
-  have c6 : Step (program base) (clearReg .x5 (clearReg .x4 (loadDescriptor s))) (enter s) :=
+  have c6 : Retirement base (observedSite base 3 (clearReg .x5 (clearReg .x4 (loadDescriptor s)))) (clearReg .x5 (clearReg .x4 (loadDescriptor s))) (enter s) :=
     stepAt (index := ⟨3, by decide⟩) (inst := clear .x6) loaded running
       (by simp [clearReg, loadDescriptor, State.advancePC, State.writeReg64, pc, BitVec.add_assoc])
       (by decide +kernel)
@@ -115,12 +117,12 @@ theorem empty_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
     ∃ final, Steps (program base) s final ∧ final.readReg64 .x0 = 2 ∧
       final.mem = s.mem ∧ final.pc = s.readReg64 .lr ∧ final.sp = s.sp ∧
       final.status = .Running := by
-  have entered := enter_steps loaded running pc first second
+  have entered := (enter_steps loaded running pc first second).machine
   have pcLoop : (enter s).pc = base + 16#64 := by
     simp [enter, clearReg, loadDescriptor, State.advancePC, State.writeReg64, pc, BitVec.add_assoc]
   let compared := compareAtEntry base s
   have comparedStep : Step (program base) (enter s) compared :=
-    stepAt (index := ⟨4, by decide⟩) (inst := cmpCount) loaded running pcLoop (by decide +kernel)
+    (stepAt (s := (enter s)) (index := ⟨4, by decide⟩) (inst := cmpCount) loaded running pcLoop (by decide +kernel)).actual
   have comparedPC : compared.pc = base + 20#64 := by
     change (enter s).pc + 4#64 = _
     rw [pcLoop, BitVec.add_assoc]
@@ -133,17 +135,17 @@ theorem empty_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
     rfl
   have branchStep : Step (program base) compared exit := by
     rw [← branchEval]
-    exact stepAt (index := ⟨5, by decide⟩) (inst := branchCorrupt) loaded running comparedPC (by decide +kernel)
+    exact (stepAt (s := compared) (index := ⟨5, by decide⟩) (inst := branchCorrupt) loaded running comparedPC (by decide +kernel)).actual
   let marked := (exit.writeReg64 .x0 2).advancePC
   have markStep : Step (program base) exit marked :=
-    stepAt (index := ⟨22, by decide⟩) (inst := setCorrupt) loaded running rfl (by decide +kernel)
+    (stepAt (s := exit) (index := ⟨22, by decide⟩) (inst := setCorrupt) loaded running rfl (by decide +kernel)).actual
   have markedPC : marked.pc = base + 92#64 := by
     change base + 88#64 + 4#64 = _
     rw [BitVec.add_assoc]
     rfl
   let returned := marked.setPC (marked.readReg64 .lr)
   have retStep : Step (program base) marked returned :=
-    stepAt (index := ⟨23, by decide⟩) (inst := returnLink) loaded running markedPC (by decide +kernel)
+    (stepAt (s := marked) (index := ⟨23, by decide⟩) (inst := returnLink) loaded running markedPC (by decide +kernel)).actual
   have compose {start middle finish : State} (head : Steps (program base) start middle)
       (tail : Steps (program base) middle finish) : Steps (program base) start finish := by
     induction head with
@@ -164,7 +166,7 @@ the current offset, and leaves memory unchanged. -/
 theorem read_byte_step {base : Addr} {s : State} (loaded : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + 24#64)
     (valid : s.mem.canRead (byteAddress s) 1 = true) :
-    Step (program base) s (readByte s) := by
+    Retirement base (observedSite base 6 s) s (readByte s) := by
   have step := stepAt (index := ⟨6, by decide⟩) (inst := loadByte) loaded running pc (by decide +kernel)
   have permission : s.mem.canRead (s.readReg64 (.gpr 2#5) + s.readReg64 .x6) 1 = true := valid
   have evaluated : (program base).evalInst loadByte s = readByte s := by
@@ -186,7 +188,7 @@ theorem write_length_step {base : Addr} {s : State} (loaded : HasImage base s.me
     (running : s.status = .Running) (pc : s.pc = base + 76#64)
     (value : s.mem.canWrite (s.readReg64 .x1) 8 = true)
     (count : s.mem.canWrite (s.readReg64 .x1 + 8#64) 8 = true) :
-    Step (program base) s (writeLength s) := by
+    Retirement base (observedSite base 19 s) s (writeLength s) := by
   have step := stepAt (index := ⟨19, by decide⟩) (inst := storeLength) loaded running pc
     (by decide +kernel)
   have evaluated : (program base).evalInst storeLength s = writeLength s := by
@@ -197,19 +199,19 @@ theorem write_length_step {base : Addr} {s : State} (loaded : HasImage base s.me
 
 theorem span_guard_frame_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + 16#64) :
-    ∃ after, Steps (program base) s after ∧ after.mem = s.mem ∧
+    ∃ after, Path base (sites base s.sp [4, 5]) s after ∧ after.mem = s.mem ∧
       after.status = .Running ∧ (∀ r, after.readReg64 r = s.readReg64 r) ∧
       after.pc = (if (s.readReg64 .x6).toNat < (s.readReg64 .x3).toNat
         then base + 24#64 else base + 88#64) := by
   let compared := (program base).evalInst cmpCount s
-  have comparedStep : Step (program base) s compared :=
+  have comparedStep : Retirement base (observedSite base 4 s) s compared :=
     stepAt (index := ⟨4, by decide⟩) (inst := cmpCount) loaded running pc (by decide +kernel)
   have comparedPC : compared.pc = base + 20#64 := by
     change s.pc + 4#64 = _
     rw [pc, BitVec.add_assoc]
     rfl
   let after := (program base).evalInst branchCorrupt compared
-  have branchStep : Step (program base) compared after :=
+  have branchStep : Retirement base (observedSite base 5 compared) compared after :=
     stepAt (index := ⟨5, by decide⟩) (inst := branchCorrupt) loaded running
       comparedPC (by decide +kernel)
   have carry : compared.pstate.c = decide ((s.readReg64 .x3).toNat ≤ (s.readReg64 .x6).toNat) := by
@@ -247,7 +249,7 @@ theorem span_guard_frame_steps {base : Addr} {s : State} (loaded : HasImage base
 offset is strictly inside the span. The two instructions preserve memory. -/
 theorem bound_guard_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + 16#64) :
-    ∃ after, Steps (program base) s after ∧ after.mem = s.mem ∧
+    ∃ after, Path base (sites base s.sp [4, 5]) s after ∧ after.mem = s.mem ∧
       after.status = .Running ∧ after.readReg64 .x2 = s.readReg64 .x2 ∧
       after.readReg64 .x6 = s.readReg64 .x6 ∧
       after.pc = (if (s.readReg64 .x6).toNat < (s.readReg64 .x3).toNat

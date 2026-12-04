@@ -104,6 +104,42 @@ def relocate_riscv_leaf(binary, address, body, relocations):
     return out, made
 
 
+def verify_calls(binary, address, body, isa, calls):
+    for offset, symbol in calls.items():
+        if isa == "arm64" and offset % 4 == 0 and 0 <= offset <= len(body) - 4:
+            word = int.from_bytes(body[offset:offset + 4], "little")
+            if word >> 26 != 0b100101:
+                raise ValueError(f"{binary}: expected a direct BL at {offset:#x}")
+            displacement = ((word & 0x3ffffff) ^ (1 << 25)) - (1 << 25)
+            destination = address + offset + 4 * displacement
+        elif isa == "x86_64" and 0 <= offset <= len(body) - 5 and body[offset] == 0xe8:
+            displacement = int.from_bytes(body[offset + 1:offset + 5], "little", signed=True)
+            destination = address + offset + 5 + displacement
+        else:
+            raise ValueError(f"{binary}: unmodeled direct call at {offset:#x}")
+        if destination != symbol_address(binary, symbol):
+            raise ValueError(f"{binary}: direct call at {offset:#x} differs from its reviewed callee")
+
+
+def relocate_arm64_calls(binary, address, body, relocations, calls):
+    out = bytearray(body)
+    made = []
+    for site, kind, symbol in relocations:
+        offset = site - address
+        if kind != "IMAGE_REL_ARM64_BRANCH26" or calls.get(offset) != symbol:
+            raise ValueError(f"{binary}: unreviewed {kind} at {site:#x}")
+        if out[offset:offset + 4] != bytes.fromhex("00000094"):
+            raise ValueError(f"{binary}: expected a BL with a zero addend at {site:#x}")
+        destination = symbol_address(binary, symbol)
+        disp = destination - site
+        if disp % 4 or not -(1 << 27) <= disp < (1 << 27):
+            raise ValueError(f"{binary}: ARM64 branch to {symbol} would require a veneer")
+        word = 0x94000000 | ((disp // 4) & 0x3ffffff)
+        out[offset:offset + 4] = word.to_bytes(4, "little")
+        made.append({"site": hex(site), "type": kind, "destination": hex(destination)})
+    return out, made
+
+
 def check_load_fixups(binary, address, size, os_name):
     private = objdump(binary, "-p") if os_name != "macos" else ""
     if os_name == "linux":
@@ -134,7 +170,7 @@ def check_load_fixups(binary, address, size, os_name):
         raise ValueError(f"{binary}: relocation or load fixup can touch the reviewed image")
 
 
-def verify(binary, symbol, expected, isa, os_name, archive):
+def verify(binary, symbol, expected, isa, os_name, archive, calls):
     format_name = ARCH[isa][SYSTEMS.index(os_name)]
     section = "__text" if os_name == "macos" else ".text"
     section_headers = objdump(binary, "-h")
@@ -153,34 +189,42 @@ def verify(binary, symbol, expected, isa, os_name, archive):
                        if relocation_touches(site + start, kind, symbol, address, len(expected))]
         if isa == "riscv64":
             body, applied = relocate_riscv_leaf(binary, address, body, relocations)
+        elif isa == "arm64" and calls:
+            body, applied = relocate_arm64_calls(binary, address, body, relocations, calls)
         elif relocations:
             raise ValueError(f"{binary}: unmodeled archive relocation in {symbol}")
     else:
         check_load_fixups(binary, address, len(expected), os_name)
     if body != expected:
         raise ValueError(f"{binary}: bytes at {symbol} differ from the reviewed Lean image")
+    verify_calls(binary, address, body, isa, calls)
     return {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
             "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
             "length": len(expected), "localRelocations": applied}
 
 
-def images(build, claim):
+def images(build, claim, scope):
     isa = claim["isa"]
     expected = instructions["image_words"](claim["image"], *FORMATS[isa])
     calls = build / f"linux-{isa}" / "calls.txt"
-    if any(row.split()[0] == claim["function"] for row in calls.read_text().splitlines() if row.strip()):
-        raise ValueError(f"{claim['function']}: a non-leaf entry requires linked callee proofs")
+    recorded = claim.get("calls", [])
+    actual = {callee for caller, callee in (row.split() for row in calls.read_text().splitlines())
+              if caller == claim["function"]}
+    if actual != {call["callee"] for call in recorded}:
+        raise ValueError(f"{claim['function']}: registered callees differ from the build")
     checked = {}
     for os_name, profile in claim["profiles"].items():
         directory = build / f"{os_name}-{isa}"
         archive = directory / "libasm-snappy.a"
         runner = directory / ("runner.exe" if os_name == "windows" else "runner")
         symbol = profile["symbol"]
+        targets = {call["offset"]: scope[call["callee"], isa]["profiles"][os_name]["symbol"]
+                   for call in recorded}
         checked[f"{os_name}-{isa}"] = {
             "profile": profile["abi"],
             "loadMapping": "pc = linkedAddress + loader slide; instruction offsets unchanged",
-            "runner": verify(runner, symbol, expected, isa, os_name, False),
-            "archive": verify(archive, symbol, expected, isa, os_name, True),
+            "runner": verify(runner, symbol, expected, isa, os_name, False, targets),
+            "archive": verify(archive, symbol, expected, isa, os_name, True, targets),
         }
     return checked
 
@@ -188,5 +232,6 @@ def images(build, claim):
 if __name__ == "__main__":
     build = Path(sys.argv[1])
     claims = json.loads(Path(sys.argv[2]).read_text())["claims"]
-    checked = [images(build, claim) for claim in claims]
+    scope = {(claim["function"], claim["isa"]): claim for claim in claims}
+    checked = [images(build, claim, scope) for claim in claims]
     print(json.dumps(checked))

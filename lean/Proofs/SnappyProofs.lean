@@ -9,3 +9,5 @@ import SnappyProofs.GetUncompressedLength.X86_64Prefix
 import SnappyProofs.GetUncompressedLength.X86_64Reference
 import SnappyProofs.ReadLength
 import SnappyProofs.ReadLength.ARM64
+import SnappyProofs.ReadLength.ARM64Access
+import SnappyProofs.ReadLength.ARM64Equal

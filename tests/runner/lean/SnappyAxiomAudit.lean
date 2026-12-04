@@ -36,7 +36,9 @@ run_cmd do
     ``Snappy.ReadLength.ARM64.read_byte_step,
     ``Snappy.ReadLength.ARM64.write_length_step,
     ``Snappy.ReadLength.ARM64.bound_guard_steps,
-    ``Snappy.ReadLength.ARM64.arm64_result
+    ``Snappy.ReadLength.ARM64.arm64_result,
+    ``Snappy.ReadLength.ARM64.Retirement.traceMatches,
+    ``ARM64.snappy_read_length.equal
   ]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for declaration in checked do

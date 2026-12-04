@@ -10,9 +10,48 @@
       "proofModule": "SnappyProofs.FrameCompressSize.ARM64Equal",
       "theorem": "ARM64.snappy_frame_compress_size.equal",
       "profiles": {
-        "linux": {"abi": "linux-aapcs64-core-leaf", "symbol": "snappy_frame_compress_size"},
-        "windows": {"abi": "windows-arm64-core-leaf", "symbol": "snappy_frame_compress_size"},
-        "macos": {"abi": "macos-arm64-core-leaf", "symbol": "_snappy_frame_compress_size"}
+        "linux": {
+          "abi": "linux-aapcs64-core-leaf",
+          "symbol": "snappy_frame_compress_size"
+        },
+        "windows": {
+          "abi": "windows-arm64-core-leaf",
+          "symbol": "snappy_frame_compress_size"
+        },
+        "macos": {
+          "abi": "macos-arm64-core-leaf",
+          "symbol": "_snappy_frame_compress_size"
+        }
+      }
+    },
+    {
+      "function": "snappy_read_length",
+      "isa": "arm64",
+      "proof": "equal",
+      "image": "ReadLength",
+      "expectedModule": "SnappyProofs.ReadLength.ARM64Contract",
+      "expected": "Snappy.ReadLength.ARM64.contract",
+      "proofModule": "SnappyProofs.ReadLength.ARM64Equal",
+      "theorem": "ARM64.snappy_read_length.equal",
+      "trustedModules": [
+        "SnappyProofs.ReadLength.ARM64Canonical",
+        "SnappyProofs.ReadLength.ARM64Frame",
+        "SnappyProofs.ReadLength.ARM64Footprint",
+        "SnappyProofs.ReadLength.PublicPreamble"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-aapcs64-core-leaf",
+          "symbol": "snappy_read_length"
+        },
+        "windows": {
+          "abi": "windows-arm64-core-leaf",
+          "symbol": "snappy_read_length"
+        },
+        "macos": {
+          "abi": "macos-arm64-core-leaf",
+          "symbol": "snappy_read_length"
+        }
       }
     }
   ]

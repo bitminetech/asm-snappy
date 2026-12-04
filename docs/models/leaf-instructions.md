@@ -27,13 +27,16 @@ extension loading disabled, and replays its imports with Lean 4.36.0 in a
 fresh kernel. The [claim registry](../../lean/equal-claims.json) records the
 contract and callable profiles for each checked target.
 
-For a registered position-independent leaf, CI compares the complete
+For each registered callable, CI compares the complete
 reviewed instruction image at the symbol in every supported archive and
 linked runner. The ELF executable mapping, PE image base and executable text,
 or Mach-O executable segment gives the link address. The loader may apply a
 uniform slide. It must map those pages with the checked code bytes intact.
-For RISC-V archives, the comparison applies checked in-image branch relocations.
-It rejects other object relocations and loader fixups that can touch the function. The external caller establishes the entry address and return
+The comparison applies reviewed in-image RISC-V branch relocations and
+ARM64 COFF direct-call relocations. It rejects other object relocations and
+loader fixups that can touch the function. For a recorded direct call, CI
+verifies its destination against the exact loaded symbol for the previously
+checked callee and rejects circular proof dependencies. The external caller establishes the entry address and return
 continuation, machine features, and live memory grants specified by the
 contract.
 

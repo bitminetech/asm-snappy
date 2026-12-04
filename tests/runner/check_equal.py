@@ -37,12 +37,45 @@ def read_scope(trusted):
         for field in ("image", "expectedModule", "expected", "proofModule", "theorem"):
             if not IDENT.fullmatch(claim[field]):
                 raise ValueError(f"{key}: invalid Lean identifier {claim[field]!r}")
+        trusted_modules = claim.get("trustedModules", [])
+        if any(not IDENT.fullmatch(module) or not module.startswith("SnappyProofs.")
+               for module in trusted_modules):
+            raise ValueError(f"{key}: invalid trusted module")
+        if claim["proofModule"] in trusted_modules:
+            raise ValueError(f"{key}: proof module cannot be a trusted dependency")
         if claim["proofModule"] == claim["expectedModule"]:
             raise ValueError(f"{key}: candidate and expected claims need separate modules")
         for field in ("expectedModule", "proofModule"):
             if not claim[field].startswith("SnappyProofs."):
                 raise ValueError(f"{key}: proof module outside SnappyProofs")
+        offsets = [call["offset"] for call in claim.get("calls", [])]
+        if any(type(offset) is not int or offset < 0 for offset in offsets) or len(set(offsets)) != len(offsets):
+            raise ValueError(f"{key}: invalid registered call site")
     return claims
+
+
+def ordered_scope(claims):
+    by_key = {(claim["function"], claim["isa"]): claim for claim in claims}
+    ancestors = {}
+
+    def visit(key, active):
+        if key in active:
+            raise ValueError(f"circular equal claim at {key}")
+        if key in ancestors:
+            return ancestors[key]
+        if key not in by_key:
+            raise ValueError(f"no registered equal claim for callee {key}")
+        seen = {}
+        for call in by_key[key].get("calls", []):
+            callee = call["callee"], key[1]
+            seen.update(visit(callee, active | {key}))
+            seen[callee] = None
+        ancestors[key] = seen
+        return seen
+
+    for key in by_key:
+        visit(key, set())
+    return [(by_key[key], tuple(by_key[callee]["proofModule"] for callee in ancestors[key])) for key in ancestors]
 
 
 def stable_requirements(contents):
@@ -89,51 +122,74 @@ def check_theorems(args, claims, image):
     if not claims:
         return
     trusted = args.trusted
-    targets = sorted({f"+{claim['expectedModule']}:olean" for claim in claims})
+    modules = {claim["expectedModule"] for claim in claims}
+    modules.update(module for claim in claims for module in claim.get("trustedModules", []))
+    targets = sorted(f"+{module}:olean" for module in modules)
     subprocess.run(["lake", "build", *targets], cwd=trusted, check=True)
     lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=trusted, text=True).strip()
     lean = Path(shutil.which("lean")).resolve()
     version = subprocess.check_output([str(lean), "--version"], text=True)
     if not version.startswith("Lean (version 4.36.0,"):
         raise ValueError(f"unexpected Lean toolchain: {version}")
-    for claim in claims:
-        with tempfile.TemporaryDirectory(prefix="snappy-proof-") as scratch:
-            work = Path(scratch)
-            candidate = work / "candidate"
-            audit = work / "audit"
-            module = claim["proofModule"]
-            relative = Path(*module.split("."))
-            source = (candidate / relative).with_suffix(".lean")
-            source.parent.mkdir(parents=True)
-            source.write_bytes(git(args.candidate, "show", f"{args.commit}:lean/Proofs/{relative}.lean"))
-            local_mounts = ((trusted, "ro"), (lean.parent.parent, "ro"))
-            compile_cmd = docker(image, candidate, ((candidate, "rw"), *local_mounts))
-            output = source.with_suffix(".olean")
-            subprocess.run(compile_cmd + ["env", f"LEAN_PATH={lean_path}", str(lean),
-                                          "-DwarningAsError=true", "--tstack=120000",
-                                          "-R", str(candidate), "-o", str(output), str(source)], check=True)
-            # Lean resolves a root namespace from one search-path provider.
-            # Populate that provider solely with the independent dependency
-            # build and the candidate proof module's outputs.
-            shutil.copytree(trusted / ".lake/build/lib/lean/SnappyProofs", audit / "SnappyProofs")
-            replay = (audit / relative).with_suffix(".olean")
-            replay.parent.mkdir(parents=True, exist_ok=True)
-            if replay.exists():
-                raise ValueError(f"the expected dependency build contains the candidate module: {module}")
-            for extension in ("", ".server", ".private"):
-                artifact = output.with_name(output.name + extension)
-                if extension and not artifact.exists():
-                    continue
-                if artifact.resolve() != artifact or not artifact.is_file():
-                    raise ValueError(f"missing or redirected proof output: {artifact}")
-                shutil.copyfile(artifact, replay.with_name(replay.name + extension))
-            command = docker(image, audit, ((audit, "ro"), *local_mounts))
-            command += ["env", f"LEAN_PATH={audit}:{lean_path}",
-                        f"PATH={lean.parent}:/usr/bin:/bin"]
-            checker = trusted / "tests/runner/lean/CheckEqual.lean"
-            subprocess.run(command + [str(lean), "-DwarningAsError=true", "--run", str(checker),
-                                      module, claim["expectedModule"], claim["theorem"], claim["expected"]], check=True)
-            subprocess.run(command + [str(lean.with_name("leanchecker")), "--fresh", module], check=True)
+    with tempfile.TemporaryDirectory(prefix="snappy-proof-") as scratch:
+        bank = Path(scratch) / "checked"
+        for claim, callees in ordered_scope(claims):
+            with tempfile.TemporaryDirectory(dir=scratch) as isolated:
+                work = Path(isolated)
+                candidate = work / "candidate"
+                audit = work / "audit"
+                module = claim["proofModule"]
+                relative = Path(*module.split("."))
+                source = (candidate / relative).with_suffix(".lean")
+                source.parent.mkdir(parents=True)
+                source.write_bytes(git(args.candidate, "show", f"{args.commit}:lean/Proofs/{relative}.lean"))
+
+                # Lean resolves a root namespace from one search-path provider.
+                # Populate it with the trusted dependency build and the already
+                # audited, independently replayed proof modules for its callees.
+                shutil.copytree(trusted / ".lake/build/lib/lean/SnappyProofs", audit / "SnappyProofs")
+                for callee in callees:
+                    path = Path(*callee.split(".")).with_suffix(".olean")
+                    archived = bank / path
+                    for artifact in archived.parent.glob(f"{archived.name}*"):
+                        target = audit / path.parent / artifact.name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        if target.exists():
+                            raise ValueError(f"callee module shadows the expected build: {callee}")
+                        shutil.copyfile(artifact, target)
+                replay = (audit / relative).with_suffix(".olean")
+                replay.parent.mkdir(parents=True, exist_ok=True)
+                if replay.exists():
+                    raise ValueError(f"expected dependency build contains the candidate module: {module}")
+
+                lean_path_env = f"LEAN_PATH={audit}:{lean_path}"
+                mounts = ((audit, "ro"), (trusted, "ro"), (lean.parent.parent, "ro"))
+                compile_cmd = docker(image, candidate, ((candidate, "rw"), *mounts))
+                output = source.with_suffix(".olean")
+                subprocess.run(compile_cmd + ["env", lean_path_env, str(lean), "-DwarningAsError=true",
+                                              "--tstack=120000", "-R", str(candidate), "-o", str(output), str(source)],
+                               check=True)
+                copied = []
+                for extension in ("", ".server", ".private"):
+                    artifact = output.with_name(output.name + extension)
+                    if extension and not artifact.exists():
+                        continue
+                    if artifact.resolve() != artifact or not artifact.is_file():
+                        raise ValueError(f"missing or redirected proof output: {artifact}")
+                    target = replay.with_name(replay.name + extension)
+                    shutil.copyfile(artifact, target)
+                    copied.append(target)
+
+                command = docker(image, audit, mounts)
+                command += ["env", lean_path_env, f"PATH={lean.parent}:/usr/bin:/bin"]
+                checker = trusted / "tests/runner/lean/CheckEqual.lean"
+                subprocess.run(command + [str(lean), "-DwarningAsError=true", "--run", str(checker),
+                                          module, claim["expectedModule"], claim["theorem"], claim["expected"]], check=True)
+                subprocess.run(command + [str(lean.with_name("leanchecker")), "--fresh", module], check=True)
+                for artifact in copied:
+                    saved = bank / artifact.relative_to(audit)
+                    saved.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(artifact, saved)
 
 
 def issue(args):

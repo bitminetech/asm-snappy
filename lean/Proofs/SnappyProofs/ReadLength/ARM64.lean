@@ -14,7 +14,8 @@ theorem reference_steps {base : Addr} {s : State} (input : List UInt8)
     (readable : ∀ j b, input[j]? = some b →
       let address := s.mem.read64 (s.readReg64 .x0) + BitVec.ofNat 64 j
       s.mem.canRead address 1 = true ∧ s.mem.read8 address = b.toBitVec) :
-    ∃ after, Steps (program base) s after ∧
+    ∃ after, Path base (prologue base s.sp (s.readReg64 .x0) ++
+      loopSchedule base s.sp (s.mem.read64 (s.readReg64 .x0)) 5 0 input) s after ∧
       after.mem = s.mem ∧ after.status = .Running ∧
       after.readReg64 .x1 = s.readReg64 .x1 ∧ after.sp = s.sp ∧
       after.readReg64 .lr = s.readReg64 .lr ∧
@@ -42,7 +43,7 @@ theorem reference_steps {base : Addr} {s : State} (input : List UInt8)
     loop_steps 5 (enter s) 0 input loaded running loopPC (by decide) (by decide)
       layout rfl accBound
   obtain ⟨mem, live, out, _, _, stack, link⟩ := frame
-  refine ⟨after, joinSteps entered body, mem, live, out, stack, link, ?_⟩
+  refine ⟨after, appendPath entered body, mem, live, out, stack, link, ?_⟩
   rw [← Snappy.ReadLength.scan_result]
   change (match Snappy.ReadLength.scan 5 0 input with
     | none => after.pc = base + 88#64
@@ -62,7 +63,7 @@ def outputAwayFromCode (base output : Addr) : Prop :=
     byte ≠ output + BitVec.ofNat 64 k.val ∧
     byte ≠ (output + 8#64) + BitVec.ofNat 64 k.val
 
-private theorem outsideWord {mem : Memory} {a v p : Addr}
+theorem outsideWord {mem : Memory} {a v p : Addr}
     (away : ∀ k : Fin 8, p ≠ a + BitVec.ofNat 64 k.val) :
     (mem.write64 a v).cells p = mem.cells p := by
   have h0 : p ≠ a := by simpa using away ⟨0, by decide⟩
@@ -103,23 +104,23 @@ private theorem outputKeepsImage {base output : Addr} {mem : Memory} (v n : Addr
 private theorem return_steps {base : Addr} {s : State} (loaded : HasImage base s.mem)
     (running : s.status = .Running) (ok : Bool)
     (pc : s.pc = base + (if ok then 80#64 else 88#64)) :
-    ∃ final, Steps (program base) s final ∧ final.mem = s.mem ∧
+    ∃ final, Path base (sites base s.sp (if ok then [20, 21] else [22, 23])) s final ∧ final.mem = s.mem ∧
       final.status = .Running ∧ final.sp = s.sp ∧ final.pc = s.readReg64 .lr ∧
       final.readReg64 .x0 = (if ok then 0 else 2) := by
   cases ok
   · let marked := (s.writeReg64 .x0 2).advancePC
-    have mark : Step (program base) s marked :=
+    have mark : Retirement base (observedSite base 22 s) s marked :=
       stepAt (s := s) (index := ⟨22, by decide⟩) (inst := .moveWide .W64 .MOVZ .x0 2 0) loaded running pc (by decide +kernel)
     have markedPC : marked.pc = base + 92#64 := by
       change s.pc + 4#64 = _
       rw [show s.pc = base + 88#64 from pc, BitVec.add_assoc]
       rfl
     let final := marked.setPC (marked.readReg64 .lr)
-    have ret : Step (program base) marked final :=
+    have ret : Retirement base (observedSite base 23 marked) marked final :=
       stepAt (s := marked) (index := ⟨23, by decide⟩) (inst := .ret .lr) loaded running markedPC (by decide +kernel)
     exact ⟨final, .step mark (.step ret (.refl _)), rfl, running, rfl, rfl, rfl⟩
   · let marked := (s.writeReg64 .x0 0).advancePC
-    have mark : Step (program base) s marked :=
+    have mark : Retirement base (observedSite base 20 s) s marked :=
       stepAt (s := s) (index := ⟨20, by decide⟩) (inst := .moveWide .W64 .MOVZ .x0 0 0)
         loaded running pc (by decide +kernel)
     have markedPC : marked.pc = base + 84#64 := by
@@ -127,7 +128,7 @@ private theorem return_steps {base : Addr} {s : State} (loaded : HasImage base s
       rw [show s.pc = base + 80#64 from pc, BitVec.add_assoc]
       rfl
     let final := marked.setPC (marked.readReg64 .lr)
-    have ret : Step (program base) marked final :=
+    have ret : Retirement base (observedSite base 21 marked) marked final :=
       stepAt (s := marked) (index := ⟨21, by decide⟩) (inst := .ret .lr) loaded running markedPC (by decide +kernel)
     exact ⟨final, .step mark (.step ret (.refl _)), rfl, running, rfl, rfl, rfl⟩
 
@@ -146,7 +147,9 @@ theorem arm64_result {base : Addr} {s : State} (input : List UInt8)
     (valueWritable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
     (countWritable : s.mem.canWrite (s.readReg64 .x1 + 8#64) 8 = true)
     (separated : outputAwayFromCode base (s.readReg64 .x1)) :
-    ∃ final, Steps (program base) s final ∧ final.status = .Running ∧
+    ∃ final, Path base (prologue base s.sp (s.readReg64 .x0) ++
+        loopSchedule base s.sp (s.mem.read64 (s.readReg64 .x0)) 5 0 input ++
+        epilogue base s.sp (s.readReg64 .x1) (SnappyReference.readLength input).isSome) s final ∧ final.status = .Running ∧
       final.sp = s.sp ∧ final.pc = s.readReg64 .lr ∧
       match SnappyReference.readLength input with
       | none => final.readReg64 .x0 = 2 ∧ final.mem = s.mem
@@ -161,8 +164,10 @@ theorem arm64_result {base : Addr} {s : State} (input : List UInt8)
     simp only [reference] at result
     obtain ⟨final, tail, tailMem, tailLive, tailStack, tailLink, status⟩ :=
       return_steps (s := after) hasImage live false result
-    exact ⟨final, joinSteps body tail, tailLive, tailStack.trans stack, tailLink.trans link,
+    rw [stack] at tail
+    refine ⟨final, ?_, tailLive, tailStack.trans stack, tailLink.trans link,
       status, tailMem.trans mem⟩
+    exact appendPath body tail
   | some pair =>
     obtain ⟨value, used⟩ := pair
     simp only [reference] at result
@@ -174,7 +179,7 @@ theorem arm64_result {base : Addr} {s : State} (input : List UInt8)
       rw [mem, out]
       exact countWritable
     let written := writeLength after
-    have store : Step (program base) after written :=
+    have store : Retirement base (observedSite base 19 after) after written :=
       write_length_step hasImage live epilogue valueWrite countWrite
     have writtenPC : written.pc = base + 80#64 := by
       change after.pc + 4#64 = _
@@ -187,7 +192,13 @@ theorem arm64_result {base : Addr} {s : State} (input : List UInt8)
       outputKeepsImage (after.readReg64 .x4) (after.readReg64 .x6) hasImage codeSeparated
     obtain ⟨final, tail, tailMem, tailLive, tailStack, tailLink, status⟩ :=
       return_steps (s := written) storedImage live true writtenPC
-    refine ⟨final, joinSteps body (.step store tail), tailLive, tailStack.trans stack,
+    have writtenStack : written.sp = s.sp := stack
+    rw [writtenStack] at tail
+    have storeEvent : observedSite base 19 after = site base 19 s.sp [] (pairAccess (s.readReg64 .x1)) := by
+      change site base 19 after.sp [] (pairAccess (after.readReg64 .x1)) = _
+      rw [stack, out]
+    rw [storeEvent] at store
+    refine ⟨final, appendPath body (.step store tail), tailLive, tailStack.trans stack,
       tailLink.trans link, status, ?_⟩
     have valueWord : after.readReg64 .x4 = BitVec.ofNat 64 value := by
       rw [← hv, BitVec.ofNat_toNat, BitVec.setWidth_eq]
