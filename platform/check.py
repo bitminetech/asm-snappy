@@ -187,6 +187,8 @@ BELOW_SP = {
 INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*?)\s*$")
 RELOCATION = re.compile(r"^\s*([0-9a-f]+):\s+(R_\S+)\s+(\S+)$")
 FUNCTION_START = re.compile(r"^[0-9a-f]+ <(.+)>:$")
+# LLVM omits the destination register for JAL when it is the ABI link register.
+RISCV_LINK_JAL = re.compile(r"^(?:ra,\s*)?(?:0x)?[0-9a-f]+(?:\s|$)")
 
 
 def disassemble(obj):
@@ -263,7 +265,10 @@ def check_instructions(isa, library, roles, deps):
 
             # Calls.
             callee = None
-            if CALLS[isa] and CALLS[isa].match(mnemonic):
+            direct_call = (CALLS[isa] and CALLS[isa].match(mnemonic)) or (
+                isa == "riscv64" and mnemonic == "jal" and RISCV_LINK_JAL.match(operands)
+            )
+            if direct_call:
                 if operands.startswith("*"):
                     fail(target, f"{where}: indirect call")
                     continue
