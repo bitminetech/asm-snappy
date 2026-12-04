@@ -674,16 +674,16 @@ FUNCTION snappy_frame_compress_size
     ld      a2, SNAPPY_BL_COUNT(a0)
     li      t0, (SNAPPY_BLOCK - 1)
     add     t0, a2, t0
-    bltu    t0, a2, .Lframe_compress_size_overflow
+    bltu    t0, a2, 90f
     srli    t0, t0, 16                  # chunks
     slli    t0, t0, 3
     addi    t0, t0, (SNAPPY_STREAM_ID_BYTES + SNAPPY_BL_FIXED)
     add     t0, t0, a2
-    bltu    t0, a2, .Lframe_compress_size_overflow
+    bltu    t0, a2, 90f
     sd      t0, 0(a1)
     li      a0, SNAPPY_OK
     ret
-.Lframe_compress_size_overflow:
+90:
     li      a0, SNAPPY_TOO_LARGE
     ret
 END_FUNCTION snappy_frame_compress_size

@@ -650,15 +650,15 @@ FUNCTION snappy_frame_compress_size
     mov     SNAPPY_BL_COUNT(%rdi), %rax
     mov     %rax, %rcx
     add     $(SNAPPY_BLOCK - 1), %rcx
-    jc      .Lframe_compress_size_overflow
+    jc      90f
     shr     $16, %rcx                   /* chunks */
     lea     (SNAPPY_STREAM_ID_BYTES + SNAPPY_BL_FIXED)(,%rcx,8), %rcx
     add     %rcx, %rax
-    jc      .Lframe_compress_size_overflow
+    jc      90f
     mov     %rax, (%rsi)
     xor     %eax, %eax
     ret
-.Lframe_compress_size_overflow:
+90:
     mov     $SNAPPY_TOO_LARGE, %eax
     ret
 END_FUNCTION snappy_frame_compress_size

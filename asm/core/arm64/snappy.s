@@ -548,16 +548,16 @@ FUNCTION snappy_frame_compress_size
     ldr     x2, [x0, #SNAPPY_BL_COUNT]
     mov     x3, #(SNAPPY_BLOCK - 1)
     adds    x3, x2, x3
-    b.cs    .Lframe_compress_size_overflow
+    b.cs    90f
     lsr     x3, x3, #16                 /* chunks */
     lsl     x3, x3, #3
     add     x3, x3, #(SNAPPY_STREAM_ID_BYTES + SNAPPY_BL_FIXED)
     adds    x4, x2, x3
-    b.cs    .Lframe_compress_size_overflow
+    b.cs    90f
     str     x4, [x1]
     mov     x0, #SNAPPY_OK
     ret
-.Lframe_compress_size_overflow:
+90:
     mov     x0, #SNAPPY_TOO_LARGE
     ret
 END_FUNCTION snappy_frame_compress_size

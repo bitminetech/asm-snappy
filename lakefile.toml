@@ -33,6 +33,7 @@ globs = ["SnappyModels.+"]
 name = "SnappyProofs"
 srcDir = "lean/Proofs"
 leanOptions.warningAsError = true
+moreLeanArgs = ["--tstack=120000"]
 
 [[lean_exe]]
 name = "snappy-reference-vectors"

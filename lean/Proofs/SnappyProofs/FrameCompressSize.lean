@@ -18,8 +18,8 @@ def HeaderFieldsValid (size offset count : BitVec 64) : Prop :=
 def carry (left right : BitVec 64) : Bool :=
   left.uaddOverflow right
 
-/-- The arithmetic and guards of the three instruction sequences. Failure
-preserves the previous output by bypassing the store. -/
+/-- The arithmetic and guards shared by the three instruction sequences.
+The result `none` represents refusal before the output store. -/
 def checkedWords (overflow : BitVec 64 → BitVec 64 → Bool) (count : BitVec 64) :
     Option (BitVec 64) :=
   if overflow count 65535 then none

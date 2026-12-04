@@ -30,14 +30,17 @@ def matchesBytes (actual : Except Refusal ByteArray) (expected : ByteArray) : Bo
   | .ok bytes => bytes == expected
   | .error _ => false
 
-def encodersRoundTrip (input : ByteArray) : Bool :=
-  let block := compress input
-  let framed := encodeFrames input
-  block.size ≤ blockBound input.size && framed.size ≤ frameBound input.size &&
-    matchesBytes (uncompress block (byteListHeaderSize + input.size)) input &&
+def frameRoundTrip (input framed : ByteArray) : Bool :=
+  framed.size ≤ frameBound input.size &&
     match decodeFrames framed with
     | .ok output => output == input
     | .error _ => false
+
+def encodersRoundTrip (input : ByteArray) : Bool :=
+  let block := compress input
+  block.size ≤ blockBound input.size &&
+    matchesBytes (uncompress block (byteListHeaderSize + input.size)) input &&
+    frameRoundTrip input (encodeFrames input)
 
 def checkCase (file : ByteArray) (kind : Nat) : VectorReader (String × Bool) := do
   let name := String.fromUTF8! (← takeBlob file)
@@ -90,7 +93,35 @@ where
     if (← get) != file.size then throw "bytes left after the last vector"
     return (cases, failures)
 
+def checkAssemblyDump (file : ByteArray) : Except String Nat :=
+  (readDump.run 0).map (·.1)
+where
+  readDump : VectorReader Nat := do
+    if (← takeBytes file 8) != "SNPDMP01".toUTF8 then throw "invalid assembly dump magic"
+    let mut cases := 0
+    for _ in [0:(file.size - 8) / 24] do
+      if (← get) == file.size then break
+      let input ← takeBlob file
+      let block ← takeBlob file
+      let framed ← takeBlob file
+      if block.size > blockBound input.size ||
+          !matchesBytes (uncompress block (byteListHeaderSize + input.size)) input then
+        throw s!"assembly block {cases} differs from the EthLib reference"
+      if !frameRoundTrip input framed then
+        throw s!"assembly frame {cases} differs from the EthLib reference"
+      cases := cases + 1
+    if (← get) != file.size then throw "bytes left after the last assembly dump entry"
+    return cases
+
 def main (files : List String) : IO UInt32 := do
+  if let ["--assembly-dump", path] := files then
+    match checkAssemblyDump (← IO.FS.readBinFile path) with
+    | .error error =>
+      IO.eprintln error
+      return 1
+    | .ok cases =>
+      IO.println s!"PASS EthLib decoded {cases} assembly blocks and {cases} assembly frames"
+      return 0
   if files.isEmpty then
     IO.eprintln "usage: snappy-reference-vectors VECTOR_FILE ..."
     return 2

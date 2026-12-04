@@ -22,6 +22,8 @@ jobs:
         run: tests/generator/run.sh "$RUNNER_TEMP/vectors"
       - name: Build and check all targets
         run: docker run --rm -v "$PWD:/src" asm-snappy-build platform/build-all.sh
+      - name: Compare the Lean images with built instructions and CRC tables
+        run: docker run --rm -v "$PWD:/src:ro" asm-snappy-build python3 -I tests/runner/check_instruction_images.py
       - name: Reference check of the compressors
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/vectors:/out" asm-snappy-build sh -eu -c '
@@ -48,6 +50,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: vectors, path: vectors }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
       - name: Install pinned Lean and Lake
         run: |
           test "$(cat lean-toolchain)" = leanprover/lean4:v4.36.0
@@ -65,6 +69,11 @@ jobs:
           lake env leanchecker --fresh SnappyProofs
       - name: Run vectors against the Lean reference
         run: .lake/build/bin/snappy-reference-vectors vectors/*.bin
+      - name: Decode the assembly encoders' output with EthLib
+        run: |
+          chmod +x build/linux-x86_64/runner
+          SNAPPY_DUMP="$RUNNER_TEMP/snappy-dump.bin" build/linux-x86_64/runner vectors $(cd vectors && ls *.bin) > /dev/null
+          .lake/build/bin/snappy-reference-vectors --assembly-dump "$RUNNER_TEMP/snappy-dump.bin"
 
   linux:
     needs: build

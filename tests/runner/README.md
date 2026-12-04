@@ -81,7 +81,8 @@ lake env leanchecker --fresh SnappyProofs
 
 The Lean runner reads the same vector files as the assembly runner. It checks
 block and frame decoder results, refusal statuses, and the size and round trip
-of EthLib's encoders.
+of EthLib's encoders. With `--assembly-dump DUMP` it decodes assembly compressor
+output from the `SNAPPY_DUMP` file using EthLib.
 
 ## ABI check
 
