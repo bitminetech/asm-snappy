@@ -656,7 +656,8 @@
       "theorem": "ARM64.snappy_compress_block.equal",
       "trustedModules": [
         "SnappyProofs.CompressBlock.ARM64Timing",
-        "SnappyProofs.CompressBlock.ARM64TraceCount"
+        "SnappyProofs.CompressBlock.ARM64TraceCount",
+        "SnappyProofs.CompressBlock.ARM64PublicTrace"
       ],
       "profiles": {
         "linux": {
