@@ -170,7 +170,34 @@ def check_load_fixups(binary, address, size, executable_extent, os_name):
         raise ValueError(f"{binary}: relocation or load fixup can touch the reviewed image")
 
 
-def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_extent=None, linked_alignment=None):
+def verify_data(binary, address, body, text, text_address, relocations, regions, os_name, archive):
+    records = []
+    for region in regions:
+        data = instructions["image_words"](region["image"], region["words"], 4)
+        base = address + region["offset"]
+        start = base - text_address
+        site = region["adr"]
+        if not 0 <= site <= len(body) - 4 or not 0 <= start <= len(text) - len(data):
+            raise ValueError(f"{binary}: read-only data or its ADR falls outside the reviewed image")
+        word = int.from_bytes(body[site:site + 4], "little")
+        imm = ((word >> 5) & 0x7ffff) << 2 | ((word >> 29) & 3)
+        offset = (imm ^ (1 << 20)) - (1 << 20)
+        if word & 0x9f000000 != 0x10000000 or word & 31 != region["register"] or address + site + offset != base:
+            raise ValueError(f"{binary}: ADR does not reach the reviewed data")
+        if text[start:start + len(data)] != data:
+            raise ValueError(f"{binary}: read-only data bytes differ from the reviewed Lean image")
+        if archive:
+            if any(relocation_touches(pc, kind, symbol, base, len(data)) for pc, kind, symbol in relocations):
+                raise ValueError(f"{binary}: relocation touches the reviewed read-only data")
+        else:
+            check_load_fixups(binary, base, len(data), len(data), os_name)
+        records.append({"image": region["image"], "address": hex(base), "length": len(data),
+                        "adr": hex(address + site), "sha256": hashlib.sha256(data).hexdigest()})
+    return records
+
+
+def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_extent=None, linked_alignment=None,
+           data_regions=()):
     format_name = ARCH[isa][SYSTEMS.index(os_name)]
     section = "__text" if os_name == "macos" else ".text"
     section_headers = objdump(binary, "-h")
@@ -191,14 +218,15 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
         raise ValueError(f"{binary}: {symbol} is outside the executable section")
     body = data[offset:offset + len(expected)]
     applied = []
+    relocations = []
     if archive:
-        relocations = [(site + start, kind, symbol) for site, kind, symbol in archive_relocations(binary, section)
-                       if relocation_touches(site + start, kind, symbol, address, len(expected))]
+        relocations = [(site + start, kind, target) for site, kind, target in archive_relocations(binary, section)]
+        in_body = [relocation for relocation in relocations if relocation_touches(*relocation, address, len(expected))]
         if isa == "riscv64":
-            body, applied = relocate_riscv_leaf(binary, address, body, relocations)
+            body, applied = relocate_riscv_leaf(binary, address, body, in_body)
         elif isa == "arm64" and calls:
-            body, applied = relocate_arm64_calls(binary, address, body, relocations, calls)
-        elif relocations:
+            body, applied = relocate_arm64_calls(binary, address, body, in_body, calls)
+        elif in_body:
             raise ValueError(f"{binary}: unmodeled archive relocation in {symbol}")
     else:
         check_load_fixups(binary, address, size, extent, os_name)
@@ -208,6 +236,9 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
     record = {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
               "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
               "length": size, "localRelocations": applied}
+    if data_regions:
+        record["readOnlyData"] = verify_data(binary, address, body, data, start, relocations, data_regions,
+                                             os_name, archive)
     if not archive:
         record["executableExtent"] = extent
         record["fetchPadding"] = data[offset + size:offset + extent].hex()
@@ -237,8 +268,9 @@ def images(build, claim, scope):
             "profile": profile["abi"],
             "loadMapping": "pc = linkedAddress + loader slide; instruction offsets unchanged",
             "runner": verify(runner, symbol, expected, isa, os_name, False, targets,
-                             profile.get("executableExtent"), profile.get("linkedAlignment")),
-            "archive": verify(archive, symbol, expected, isa, os_name, True, targets),
+                             profile.get("executableExtent"), profile.get("linkedAlignment"), claim.get("readOnlyData", ())),
+            "archive": verify(archive, symbol, expected, isa, os_name, True, targets,
+                              data_regions=claim.get("readOnlyData", ())),
         }
     return checked
 

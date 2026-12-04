@@ -279,6 +279,12 @@ snappy_crc32c(src, crc) -> status
 
 - Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
 
+### Confidentiality
+
+Framing callers supply public payload bytes, their length and the argument
+addresses. The table addresses depend on the payload, and the masked checksum
+is public. The caller may supply arbitrary previous bytes in the output word.
+
 ### ABI
 
 - Role: L0.
@@ -289,6 +295,13 @@ snappy_crc32c(src, crc) -> status
 ### Reference
 
 - [`SnappyReference.crc32c`](../../lean/Reference/SnappyReference/Frame.lean)
+
+### Proof claims
+
+- ARM64 `equal` for Linux, Windows and macOS. The
+  [expected AArch64 core contract](../../lean/Proofs/SnappyProofs/Crc32c/ARM64Expected.lean)
+  checks the fetched lookup loop against EthLib. The loader provides the
+  callable instruction image and the read-only CRC table at its linked address.
 
 ## Test vectors
 

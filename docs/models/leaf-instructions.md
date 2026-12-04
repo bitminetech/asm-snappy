@@ -47,6 +47,10 @@ checked callee and rejects circular proof dependencies. The external caller esta
 continuation, machine features, and live memory grants specified by the
 contract.
 
+For ARM64 CRC-32C, CI decodes the linked `ADR` reference and compares all
+256 table words at its target. The receipt records the table extent and its
+digest for both the archive and linked runner.
+
 The check trusts Lean 4.36.0, the pinned ISA models, the artifact producers,
 the GitHub Actions run and artifact provenance, and the pinned LLVM tools
 (`llvm-nm`, `llvm-objdump` and `llvm-readobj`) for symbol, executable-section

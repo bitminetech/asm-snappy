@@ -317,6 +317,39 @@
           "linkedAlignment": 4
         }
       }
+    },
+    {
+      "function": "snappy_crc32c",
+      "isa": "arm64",
+      "proof": "equal",
+      "image": "Crc32c",
+      "expectedModule": "SnappyProofs.Crc32c.ARM64Expected",
+      "expected": "Snappy.Crc32c.ARM64.expected",
+      "proofModule": "SnappyProofs.Crc32c.ARM64Equal",
+      "theorem": "ARM64.snappy_crc32c.equal",
+      "readOnlyData": [
+        {
+          "image": "Crc32cTable",
+          "words": "tableWords",
+          "offset": 2704,
+          "adr": 8,
+          "register": 4
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-aapcs64-core-leaf-crc-table",
+          "symbol": "snappy_crc32c"
+        },
+        "windows": {
+          "abi": "windows-aapcs64-core-leaf-crc-table",
+          "symbol": "snappy_crc32c"
+        },
+        "macos": {
+          "abi": "macos-aapcs64-core-leaf-crc-table",
+          "symbol": "snappy_crc32c"
+        }
+      }
     }
   ]
 }

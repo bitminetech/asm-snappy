@@ -101,4 +101,50 @@ theorem write64_read64_outside (m : Memory) (dest addr value : BitVec 64)
   simp only [Memory.read64, Memory.read8, h 0 (by decide), h 1 (by decide), h 2 (by decide),
     h 3 (by decide), h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
 
+private theorem read8_write8 (m : Memory) (dest addr : BitVec 64) (value : BitVec 8) :
+    (m.write8 dest value).read8 addr = if addr = dest then value else m.read8 addr := by
+  by_cases same : addr = dest <;> simp [Memory.read8, Memory.write8, same]
+
+/-- A word reload recovers its eight little-endian bytes after a store. -/
+theorem write64_read64_same (m : Memory) (addr value : BitVec 64) :
+    (m.write64 addr value).read64 addr = value := by
+  have starts (offset : BitVec 64) : (addr = addr + offset) ↔ 0#64 = offset := by
+    constructor
+    · intro h
+      exact (BitVec.add_right_inj addr).mp ((BitVec.add_zero addr).trans h)
+    · intro h
+      rw [← h, BitVec.add_zero]
+  simp [Memory.read64, Memory.write64, read8_write8, BitVec.add_right_inj, starts]
+  repeat rw [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide)]
+  exact BitVec.extractLsb'_eq_self
+
+theorem write64_read64_slot (m : Memory) (base value : BitVec 64) (i j : Nat)
+    (hi : i < 128) (hj : j < 128) (alI : i % 8 = 0) (alJ : j % 8 = 0) :
+    (m.write64 (base + BitVec.ofNat 64 j) value).read64 (base + BitVec.ofNat 64 i) =
+      if i = j then value else m.read64 (base + BitVec.ofNat 64 i) := by
+  by_cases same : i = j
+  · subst j
+    simp only [ite_true, write64_read64_same]
+  · rw [ite_eq_right same]
+    apply write64_read64_outside
+    intro k hk l hl equal
+    rw [BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add] at equal
+    have numbers := congrArg BitVec.toNat ((BitVec.add_right_inj base).mp equal)
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i + k < 2 ^ 64),
+      Nat.mod_eq_of_lt (by omega : j + l < 2 ^ 64)] at numbers
+    omega
+
+theorem read64_eq_of_cells (m n : Memory) (addr : BitVec 64)
+    (same : ∀ i < 8, m.cells (addr + BitVec.ofNat 64 i) = n.cells (addr + BitVec.ofNat 64 i)) :
+    m.read64 addr = n.read64 addr := by
+  simp only [Memory.read64, Memory.read8, same 0 (by decide), same 1 (by decide),
+    same 2 (by decide), same 3 (by decide), same 4 (by decide), same 5 (by decide),
+    same 6 (by decide), same 7 (by decide)]
+
+theorem read32_eq_of_cells (m n : Memory) (addr : BitVec 64)
+    (same : ∀ i < 4, m.cells (addr + BitVec.ofNat 64 i) = n.cells (addr + BitVec.ofNat 64 i)) :
+    m.read32 addr = n.read32 addr := by
+  simp only [Memory.read32, Memory.read8, same 0 (by decide), same 1 (by decide),
+    same 2 (by decide), same 3 (by decide)]
+
 end SnappyProofs.ARM64Memory
