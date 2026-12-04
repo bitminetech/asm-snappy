@@ -22,6 +22,8 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
   uses fixed shifts and additions to compute the division by six for a 32-bit input length.
 - The [ARM64 framed compressor image](../../lean/Models/SnappyModels/FrameCompress.lean)
   includes the direct calls to the verified CRC-32C and block encoder images.
+- The [x86-64 framed compressor image](../../lean/Models/SnappyModels/FrameCompressX86.lean)
+  includes direct calls to the verified CRC-32C and block encoder images.
 
 ## Assumptions
 
