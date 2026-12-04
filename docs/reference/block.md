@@ -339,6 +339,11 @@ are public. The remaining bytes and previous output contents may vary.
   length reader. The caller establishes the read and write grants through
   return and supplies the entry and continuation addresses.
 
+- x86-64 `equal` for Linux, Windows and macOS. The
+  [expected System V core contract](../../lean/Proofs/SnappyProofs/ReadLength/X86_64Contract.lean)
+  additionally accounts for the readable return-address slot and the
+  stack-pointer change at return.
+
 ## Function `snappy_uncompress_block`
 
 Decodes the elements of a block, after its header, into exactly the output range.

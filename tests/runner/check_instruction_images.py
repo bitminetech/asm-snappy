@@ -12,7 +12,8 @@ ENTRIES = {
     "FrameCompressSize": "snappy_frame_compress_size",
     "CompressSize": "snappy_compress_size",
 }
-LINUX_X86_ENTRIES = {"GetUncompressedLength": "snappy_get_uncompressed_length"}
+ARM64_ENTRIES = {"UncompressBlock": "snappy_uncompress_block"}
+LINUX_ENTRIES = {"GetUncompressedLength": "snappy_get_uncompressed_length"}
 FORMATS = {
     "x86_64": ("x86_64Instructions", 1),
     "arm64": ("arm64Words", 4),
@@ -68,8 +69,10 @@ def archive_text(binary, section):
 def main():
     entries = {(module, isa): image_words(module, name, width)
                for module in ENTRIES for isa, (name, width) in FORMATS.items()}
-    entries.update({(module, "x86_64"): image_words(module, *FORMATS["x86_64"])
-                    for module in LINUX_X86_ENTRIES})
+    entries.update({(module, "arm64"): image_words(module, *FORMATS["arm64"])
+                    for module in ARM64_ENTRIES})
+    entries.update({(module, isa): image_words(module, *FORMATS[isa])
+                    for module in LINUX_ENTRIES for isa in ("x86_64", "arm64")})
     table = image_words("Crc32cTable", "tableWords", 4)
     if len(table) != 1024:
         raise ValueError("CRC table must contain 256 words")
@@ -84,10 +87,14 @@ def main():
                 raise SystemExit(f"{archive}: CRC table differs from the Lean image")
             print(f"PASS CRC table {archive} {hashlib.sha256(archive.read_bytes()).hexdigest()}")
             binaries = (directory / "runner", directory / "bench") if os_name == "linux" else (archive,)
-            functions = ENTRIES | LINUX_X86_ENTRIES if (os_name, isa) == ("linux", "x86_64") else ENTRIES
+            functions = ENTRIES
+            if isa == "arm64":
+                functions = functions | ARM64_ENTRIES
+            if os_name == "linux" and isa in ("x86_64", "arm64"):
+                functions = functions | LINUX_ENTRIES
             for binary in binaries:
                 for module, entry in functions.items():
-                    symbol = "_" + entry if os_name == "macos" and module != "ReadLength" else entry
+                    symbol = "_" + entry if os_name == "macos" and module not in {"ReadLength", "UncompressBlock"} else entry
                     expected = entries[module, isa]
                     actual = entry_bytes(binary, symbol, len(expected), isa)
                     if actual != expected:

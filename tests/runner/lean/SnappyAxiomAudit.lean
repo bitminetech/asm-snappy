@@ -46,7 +46,19 @@ run_cmd do
     ``Snappy.ReadLength.ARM64.bound_guard_steps,
     ``Snappy.ReadLength.ARM64.arm64_result,
     ``Snappy.ReadLength.ARM64.Retirement.traceMatches,
-    ``ARM64.snappy_read_length.equal
+    ``ARM64.snappy_read_length.equal,
+    ``Snappy.ReadLength.X86_64.invocation_fetched,
+    ``Snappy.ReadLength.X86_64.execute_result,
+    ``X86_64.snappy_read_length.equal,
+    ``Snappy.UncompressBlock.ARM64.live_instruction,
+    ``Snappy.UncompressBlock.ARM64.credit_decreases,
+    ``Snappy.UncompressBlock.ARM64.grants_conflict_free,
+    ``Snappy.UncompressBlock.ARM64.live_call_prefix,
+    ``Snappy.UncompressBlock.ARM64.replay_return,
+    ``Snappy.UncompressBlock.ARM64.replay_transfer_iteration,
+    ``Snappy.UncompressBlock.ARM64.Transfer.advance_cursors,
+    ``Snappy.UncompressBlock.ARM64.Transfer.byte_credit_decreases,
+    ``Snappy.UncompressBlock.copyBytes_chunk
   ]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for declaration in checked do

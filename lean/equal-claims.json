@@ -134,6 +134,35 @@
           "symbol": "_snappy_compress_size"
         }
       }
+    },
+    {
+      "function": "snappy_read_length",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "ReadLength",
+      "expectedModule": "SnappyProofs.ReadLength.X86_64Contract",
+      "expected": "Snappy.ReadLength.X86_64.contract",
+      "proofModule": "SnappyProofs.ReadLength.X86_64Equal",
+      "theorem": "X86_64.snappy_read_length.equal",
+      "trustedModules": [
+        "SnappyProofs.ReadLength.X86_64Memory",
+        "SnappyProofs.ReadLength.X86_64Frame",
+        "SnappyProofs.ReadLength.PublicPreamble"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-leaf",
+          "symbol": "snappy_read_length"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-leaf",
+          "symbol": "snappy_read_length"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-leaf",
+          "symbol": "snappy_read_length"
+        }
+      }
     }
   ]
 }

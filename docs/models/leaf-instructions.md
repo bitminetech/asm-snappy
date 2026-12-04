@@ -10,7 +10,12 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
 - [Block sizing images for all three ISAs](../../lean/Models/SnappyModels/CompressSize.lean).
 - [CRC table image](../../lean/Models/SnappyModels/Crc32cTable.lean).
 - CI compares the recorded entry bytes with the linked Linux runners and benches and the macOS and Windows archives. It compares the CRC table with all seven library archives.
-- The [uncompressed length image](../../lean/Models/SnappyModels/GetUncompressedLength.lean) records the x86-64 Linux entry after linking its call to `snappy_read_length`.
+- The [uncompressed length images](../../lean/Models/SnappyModels/GetUncompressedLength.lean)
+  record the ARM64 and x86-64 Linux entries after linking their calls to
+  `snappy_read_length`.
+- The [ARM64 block decoder image](../../lean/Models/SnappyModels/UncompressBlock.lean)
+  supplies the linked instruction words for the supporting fetch, trace and
+  transfer proofs.
 
 ## Assumptions
 

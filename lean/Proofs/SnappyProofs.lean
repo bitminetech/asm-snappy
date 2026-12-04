@@ -14,3 +14,7 @@ import SnappyProofs.ReadLength
 import SnappyProofs.ReadLength.ARM64
 import SnappyProofs.ReadLength.ARM64Access
 import SnappyProofs.ReadLength.ARM64Equal
+import SnappyProofs.ReadLength.X86_64Equal
+import SnappyProofs.UncompressBlock.ARM64Cursors
+import SnappyProofs.UncompressBlock.ARM64Return
+import SnappyProofs.UncompressBlock.EthLib
