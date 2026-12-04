@@ -486,19 +486,31 @@ snappy_compress_block(src, table, cursor) -> status
 
 - Pass at most 65536 bytes in `src`.
 - Give room at `cursor` for 32 + n + n / 6 bytes, for n bytes of `src`.
+- Keep the scratch table, cursor slot, and output capacity disjoint from one
+  another, the source descriptor, the source bytes, and the linked code.
+- Keep the argument ranges mapped through return. The ARM64 scratch table
+  must have a representable one-past-end address.
 
 ### Function does
 
 - Writes one literal for a block of 1 to 16 bytes, and nothing for an empty one.
-- Otherwise clears 256 to 16384 table entries, the first power of two at least the block length.
+- Otherwise clears a power-of-two number of table entries. It rounds the block
+  length up to a power of two and clamps the result to 256 through 16384 entries.
 - Looks up the hash of each 4-byte sequence, and skips faster the longer it finds no match.
 - Writes copies with offsets below 65536, and literals of at most 65536 bytes.
 - Moves `cursor` past the elements.
 
 ### Function never
 
-- Writes outside the elements, `table` and its own stack.
+- Writes outside the elements, `table`, the `cursor` slot, and its own stack.
 - Makes an OS call.
+
+### Public data
+
+The source bytes and length, source descriptor and data addresses, scratch
+table address, cursor slot address, initial output address, and return link
+are public.
+Previous scratch and output bytes and incoming private storage are secret.
 
 ### Limits
 
@@ -514,6 +526,18 @@ snappy_compress_block(src, table, cursor) -> status
 ### Reference
 
 - [`SnappyReference.blockElementsEncoding`](../../lean/Reference/SnappyReference/Block.lean)
+
+### Proof claims
+
+- ARM64 `equal` for Linux, Windows and macOS. The
+  [expected ARM64 core contract](../../lean/Proofs/SnappyProofs/CompressBlock/ARM64Expected.lean)
+  covers all source lengths through 65536 bytes. The loader provides the linked
+  824-byte leaf. The caller supplies the documented independent writable grants
+  and a valid return link. The proof checks the
+  [architectural timing profile](../../lean/Proofs/SnappyProofs/CompressBlock/ARM64Timing.lean),
+  the exact access and retirement trace, and the emitted bytes and cursor against
+  the EthLib-backed reference. For a source length `n`, the modeled instruction
+  bound is `6236 + 21*n + (76 + 31*n)*n`.
 
 ## Type `ByteList`
 

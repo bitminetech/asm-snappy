@@ -644,6 +644,34 @@
           "symbol": "snappy_uncompress_block"
         }
       }
+    },
+    {
+      "function": "snappy_compress_block",
+      "isa": "arm64",
+      "proof": "equal",
+      "image": "CompressBlock",
+      "expectedModule": "SnappyProofs.CompressBlock.ARM64Expected",
+      "expected": "Snappy.CompressBlock.ARM64.contract",
+      "proofModule": "SnappyProofs.CompressBlock.ARM64Equal",
+      "theorem": "ARM64.snappy_compress_block.equal",
+      "trustedModules": [
+        "SnappyProofs.CompressBlock.ARM64Timing",
+        "SnappyProofs.CompressBlock.ARM64TraceCount"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-aapcs64-core-leaf",
+          "symbol": "snappy_compress_block"
+        },
+        "windows": {
+          "abi": "windows-arm64-core-leaf",
+          "symbol": "snappy_compress_block"
+        },
+        "macos": {
+          "abi": "macos-arm64-core-leaf",
+          "symbol": "snappy_compress_block"
+        }
+      }
     }
   ]
 }
