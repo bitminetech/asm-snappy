@@ -166,15 +166,14 @@ def relocate_x86_calls(binary, address, body, relocations, calls, os_name):
 
 def relax_riscv_calls(binary, address, body, relocations, calls, expected):
     pairs = sorted(record for record in relocations if record[1] == "R_RISCV_CALL_PLT")
-    if len(pairs) != len(calls):
-        raise ValueError(f"{binary}: unexpected RISC-V call relocation count")
     remaining, checked, applied = list(relocations), [], []
+    pending = dict(calls)
     for before, (site, kind, symbol) in enumerate(pairs):
         offset = site - address
         linked_offset = offset - 4 * before
         relax = (site, "R_RISCV_RELAX", "*ABS*")
         if (not 0 <= offset <= len(body) - 8 or (checked and site < checked[-1][0] + 8)
-                or calls.get(linked_offset) != symbol or relax not in remaining
+                or pending.pop(linked_offset, None) != symbol or relax not in remaining
                 or body[offset:offset + 8] != bytes.fromhex("97000000e7800000")):
             raise ValueError(f"{binary}: unexpected AUIPC/JALR pair at {site:#x}")
         remaining.remove((site, kind, symbol))
@@ -193,7 +192,25 @@ def relax_riscv_calls(binary, address, body, relocations, calls, expected):
     out = bytearray(body)
     for site, linked_offset in reversed(checked):
         out[site - address:site - address + 8] = expected[linked_offset:linked_offset + 4]
-    rest = [(rebase(site), kind, symbol) for site, kind, symbol in remaining]
+    rest = []
+    for site, kind, symbol in remaining:
+        linked_site = rebase(site)
+        linked_offset = linked_site - address
+        if linked_offset not in pending:
+            rest.append((linked_site, kind, symbol))
+            continue
+        offset = site - address
+        # An explicit JAL has no size relaxation. Bind its symbol and check
+        # the zero-addend instruction before using the runner's displacement.
+        if (kind != "R_RISCV_JAL" or pending.pop(linked_offset) != symbol
+                or not 0 <= offset <= len(body) - 4
+                or body[offset:offset + 4] != bytes.fromhex("ef000000")):
+            raise ValueError(f"{binary}: unexpected RISC-V JAL relocation at {site:#x}")
+        out[linked_offset:linked_offset + 4] = expected[linked_offset:linked_offset + 4]
+        applied.append({"site": hex(site), "type": kind, "destination": hex(symbol_address(binary, symbol)),
+                        "linkedOffset": linked_offset})
+    if pending:
+        raise ValueError(f"{binary}: missing RISC-V call relocations at {sorted(pending)}")
     out, branches = relocate_riscv_branches(binary, address, out, rest, rebase)
     return out, applied + branches
 
@@ -350,8 +367,19 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
     (length, vma), = re.findall(rf"^\s*\d+ {section}\s+([0-9a-f]+) ([0-9a-f]+) TEXT$", section_headers, re.M)
     start, data = section_bytes(binary, section)
     offset = address - start
-    relaxed_calls = archive and isa == "riscv64" and calls
-    size = len(expected) + (4 * len(calls) if relaxed_calls else 0)
+    relocations = []
+    if archive:
+        relocations = [(site + start, kind, target) for site, kind, target in archive_relocations(binary, section)]
+    archive_calls = archive and isa == "riscv64" and calls
+    size = len(expected)
+    if archive_calls:
+        # Each AUIPC/JALR pair expands the archive range by four bytes,
+        # which can bring later call relocations into that range.
+        for site, kind, _ in sorted(relocations):
+            if kind == "R_RISCV_CALL_PLT" and address <= site < address + size:
+                size += 4
+        if size > len(expected) + 4 * len(calls):
+            raise ValueError(f"{binary}: unexpected RISC-V call relocation count")
     extent = size if executable_extent is None else executable_extent
     if type(extent) is not int or extent < size:
         raise ValueError(f"{binary}: executable extent is shorter than the reviewed image")
@@ -359,12 +387,10 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
         raise ValueError(f"{binary}: {symbol} is outside the executable section")
     body = data[offset:offset + size]
     applied = []
-    relocations = []
     archive_data = {}
     if archive:
-        relocations = [(site + start, kind, target) for site, kind, target in archive_relocations(binary, section)]
         in_body = [relocation for relocation in relocations if relocation_touches(*relocation, address, size)]
-        if relaxed_calls:
+        if archive_calls:
             if data_regions:
                 raise ValueError(f"{binary}: combined RISC-V call and data relocations need a reviewed mapping")
             body, applied = relax_riscv_calls(binary, address, body, in_body, calls, expected)
@@ -384,7 +410,7 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
         check_load_fixups(binary, address, size, extent, os_name)
     if body != expected:
         raise ValueError(f"{binary}: bytes at {symbol} differ from the reviewed Lean image")
-    if not relaxed_calls:
+    if not archive_calls:
         verify_calls(binary, address, body, isa, calls)
     record = {"sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "symbol": symbol,
               "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
