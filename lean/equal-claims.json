@@ -918,6 +918,33 @@
         "SnappyProofs.Uncompress.RISCV64Execution",
         "SnappyProofs.Uncompress.RISCV64Contract"
       ]
+    },
+    {
+      "function": "snappy_compress_block",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "CompressBlockX86",
+      "expectedModule": "SnappyProofs.CompressBlock.X86_64Expected",
+      "expected": "Snappy.CompressBlock.X86_64.contract",
+      "proofModule": "SnappyProofs.CompressBlock.X86_64Equal",
+      "theorem": "X86_64.snappy_compress_block.equal",
+      "trustedModules": [
+        "SnappyProofs.CompressBlock.X86_64Functional"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-leaf-spans",
+          "symbol": "snappy_compress_block"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-leaf-spans",
+          "symbol": "snappy_compress_block"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-leaf-spans",
+          "symbol": "snappy_compress_block"
+        }
+      }
     }
   ]
 }
