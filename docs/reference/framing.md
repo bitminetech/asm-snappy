@@ -85,6 +85,11 @@ The count and argument addresses are public. The function may disclose the size 
   integer load, store, arithmetic, shifts and branches on the public count
   and addresses.
 
+- x86-64 `equal` for Linux, Windows and macOS. The
+  [expected System V core contract](../../lean/Proofs/SnappyProofs/FrameCompressSize/X86_64Expected.lean)
+  includes the return-address slot and the independent memory grants. Windows
+  callers invoke this core entry with the documented System V convention.
+
 ## Function `snappy_frame_compress`
 
 Compresses bytes into a framed stream.

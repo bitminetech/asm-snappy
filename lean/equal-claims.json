@@ -53,6 +53,60 @@
           "symbol": "snappy_read_length"
         }
       }
+    },
+    {
+      "function": "snappy_compress_size",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "CompressSize",
+      "expectedModule": "SnappyProofs.CompressSize.X86_64Expected",
+      "expected": "Snappy.CompressSize.X86_64.contract",
+      "proofModule": "SnappyProofs.CompressSize.X86_64Equal",
+      "theorem": "Snappy.CompressSize.X86_64.equal",
+      "trustedModules": [
+        "SnappyProofs.CompressSize.X86_64Execution"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-leaf",
+          "symbol": "snappy_compress_size"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-leaf",
+          "symbol": "snappy_compress_size"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-leaf",
+          "symbol": "_snappy_compress_size"
+        }
+      }
+    },
+    {
+      "function": "snappy_frame_compress_size",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "FrameCompressSize",
+      "expectedModule": "SnappyProofs.FrameCompressSize.X86_64Expected",
+      "expected": "Snappy.FrameCompressSize.X86_64.expected",
+      "proofModule": "SnappyProofs.FrameCompressSize.X86_64Equal",
+      "theorem": "X86_64.snappy_frame_compress_size.equal",
+      "trustedModules": [
+        "SnappyProofs.FrameCompressSize.X86_64Execution"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-x86-64-sysv-core-leaf",
+          "symbol": "snappy_frame_compress_size"
+        },
+        "windows": {
+          "abi": "windows-x86-64-sysv-core-leaf",
+          "symbol": "snappy_frame_compress_size"
+        },
+        "macos": {
+          "abi": "macos-x86-64-sysv-core-leaf",
+          "symbol": "_snappy_frame_compress_size"
+        }
+      }
     }
   ]
 }

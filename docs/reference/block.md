@@ -64,6 +64,11 @@ snappy_compress_size(input, size) -> status
 - Writes outside `size`.
 - Makes an OS call.
 
+### Confidentiality
+
+The input count and argument addresses are public. Previous output contents
+may vary.
+
 ### Limits
 
 - Stack: 8 bytes on x86-64, its return address, and none on ARM64 and RISC-V.
@@ -78,6 +83,14 @@ snappy_compress_size(input, size) -> status
 ### Reference
 
 - [`SnappyReference.compressSize`](../../lean/Reference/SnappyReference/Block.lean)
+
+### Proof claims
+
+- x86-64 `equal` for Linux, Windows and macOS. The
+  [expected System V core contract](../../lean/Proofs/SnappyProofs/CompressSize/X86_64Expected.lean)
+  covers the exact loaded sizing code and its return-address slot. The caller
+  grants the readable header and separate writable u64 through return. The
+  accepted count uses the fixed shift-and-add reciprocal sequence.
 
 ## Function `snappy_compress`
 
