@@ -26,6 +26,7 @@ Snappy blocks, as in gossip messages.
 - Document: [google/snappy `format_description.txt`](https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt), at commit `9466064`.
 - Reference implementation: [`snappy.cc`](https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc) at the same commit.
 - Section: the whole document. Consensus clients use this format for gossip messages (consensus-specs `p2p-interface.md`, phase0).
+- Lean reference: [EthLib Block](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Snappy/Block.lean)
 
 ## Function `snappy_compress_size`
 
@@ -73,6 +74,10 @@ snappy_compress_size(input, size) -> status
 - Symbol: `snappy_compress_size` (`_snappy_compress_size` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `input`, `size`.
+
+### Reference
+
+- [`SnappyReference.compressSize`](../../lean/Reference/SnappyReference/Block.lean)
 
 ## Function `snappy_compress`
 
@@ -133,6 +138,10 @@ snappy_compress(input, scratch, compressed) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `input`, `scratch`, `compressed`.
 
+### Reference
+
+- [`SnappyReference.blockEncoding`](../../lean/Reference/SnappyReference/Block.lean)
+
 ## Function `snappy_get_uncompressed_length`
 
 Reads the uncompressed length in a block's header.
@@ -180,6 +189,10 @@ snappy_get_uncompressed_length(compressed, length) -> status
 - Symbol: `snappy_get_uncompressed_length` (`_snappy_get_uncompressed_length` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `compressed`, `length`.
+
+### Reference
+
+- [`SnappyReference.getUncompressedLength`](../../lean/Reference/SnappyReference/Block.lean)
 
 ## Function `snappy_uncompress`
 
@@ -238,6 +251,10 @@ snappy_uncompress(compressed, uncompressed) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `compressed`, `uncompressed`.
 
+### Reference
+
+- [`SnappyReference.uncompress`](../../lean/Reference/SnappyReference/Block.lean)
+
 ## Function `snappy_read_length`
 
 Decodes the varint length header at the start of a block.
@@ -285,6 +302,10 @@ snappy_read_length(src, length) -> status
 - Symbol: `snappy_read_length`, local to the library.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `src`, `length`.
+
+### Reference
+
+- [`SnappyReference.readLength`](../../lean/Reference/SnappyReference/Block.lean)
 
 ## Function `snappy_uncompress_block`
 
@@ -337,6 +358,10 @@ snappy_uncompress_block(src, dst) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `src`, `dst`.
 
+### Reference
+
+- [`SnappyReference.uncompressBlock`](../../lean/Reference/SnappyReference/Block.lean)
+
 ## Function `snappy_compress_block`
 
 Writes the literal and copy elements for up to 65536 bytes.
@@ -387,6 +412,10 @@ snappy_compress_block(src, table, cursor) -> status
 - Symbol: `snappy_compress_block`, local to the library.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `src`, `table`, `cursor`.
+
+### Reference
+
+- [`SnappyReference.blockElementsEncoding`](../../lean/Reference/SnappyReference/Block.lean)
 
 ## Type `ByteList`
 

@@ -648,11 +648,18 @@ END_FUNCTION snappy_uncompress
 FUNCTION snappy_frame_compress_size
     UNWIND_END_PROLOGUE
     mov     SNAPPY_BL_COUNT(%rdi), %rax
-    lea     (SNAPPY_BLOCK - 1)(%rax), %rcx
+    mov     %rax, %rcx
+    add     $(SNAPPY_BLOCK - 1), %rcx
+    jc      .Lframe_compress_size_overflow
     shr     $16, %rcx                   /* chunks */
-    lea     (SNAPPY_STREAM_ID_BYTES + SNAPPY_BL_FIXED)(%rax,%rcx,8), %rax
+    lea     (SNAPPY_STREAM_ID_BYTES + SNAPPY_BL_FIXED)(,%rcx,8), %rcx
+    add     %rcx, %rax
+    jc      .Lframe_compress_size_overflow
     mov     %rax, (%rsi)
     xor     %eax, %eax
+    ret
+.Lframe_compress_size_overflow:
+    mov     $SNAPPY_TOO_LARGE, %eax
     ret
 END_FUNCTION snappy_frame_compress_size
 

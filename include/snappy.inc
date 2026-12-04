@@ -12,7 +12,7 @@
 
 /* Refusals. */
 .set SNAPPY_CORRUPT, 2             /* google/snappy RawUncompress or GetUncompressedLength returns false */
-.set SNAPPY_TOO_LARGE, 3           /* the input of snappy_compress has 2^32 bytes or more */
+.set SNAPPY_TOO_LARGE, 3           /* block input has 2^32 bytes or more, or framed sizing exceeds u64 */
 .set SNAPPY_STREAM_IDENTIFIER, 4   /* a framed stream does not start with a valid stream identifier, or has an invalid one */
 .set SNAPPY_UNSKIPPABLE_CHUNK, 5   /* a reserved unskippable chunk, types 0x02 to 0x7f */
 .set SNAPPY_CHUNK_LENGTH, 6        /* a data chunk under 4 bytes, or with more than 65536 bytes of data */

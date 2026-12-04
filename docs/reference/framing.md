@@ -16,6 +16,7 @@ Framed streams, as in req/resp chunks.
 - Document: [google/snappy `framing_format.txt`](https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt), at commit `9466064`.
 - Section: the whole document. Consensus clients use this format for each req/resp chunk (consensus-specs `p2p-interface.md`, phase0, "SSZ-snappy encoding strategy").
 - Each chunk's data follows the block format in [block.md](block.md).
+- Lean reference: [EthLib Frame](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Snappy/Frame.lean)
 
 ## Function `snappy_frame_compress_size`
 
@@ -37,20 +38,26 @@ snappy_frame_compress_size(input, size) -> status
 ### Returns
 
 - `SNAPPY_OK`: `size` holds the buffer size.
+- `SNAPPY_TOO_LARGE`: the required buffer size exceeds u64. `size` is unchanged.
 
 ### Caller must
 
-- Pass a valid `ByteList` header in `input`.
+- Pass a readable, aligned `ByteList` header in `input` that satisfies the field rules. The payload need not be present.
+- Provide a separate aligned, writable u64 at `size`.
 
 ### Function does
 
-- Writes 24 + 10 + n + 8 × c to `size`, for n bytes of input in c chunks of up to 65536 bytes.
+- On success, writes 24 + 10 + n + 8 × c to `size`, for n bytes of input in c chunks of up to 65536 bytes.
 
 ### Function never
 
-- Reads the bytes of `input`.
+- Reads any part of `input` except its count field.
 - Writes outside `size`.
 - Makes an OS call.
+
+### Confidentiality
+
+The count and argument addresses are public. The function may disclose the size and whether it fits in u64. It reads no payload and does not use the previous contents of `size`.
 
 ### Limits
 
@@ -62,6 +69,10 @@ snappy_frame_compress_size(input, size) -> status
 - Symbol: `snappy_frame_compress_size` (`_snappy_frame_compress_size` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `input`, `size`.
+
+### Reference
+
+- [`SnappyReference.frameCompressSize`](../../lean/Reference/SnappyReference/Frame.lean)
 
 ## Function `snappy_frame_compress`
 
@@ -121,6 +132,10 @@ snappy_frame_compress(input, scratch, framed) -> status
 - Symbol: `snappy_frame_compress` (`_snappy_frame_compress` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `input`, `scratch`, `framed`.
+
+### Reference
+
+- [`SnappyReference.frameEncoding`](../../lean/Reference/SnappyReference/Frame.lean)
 
 ## Function `snappy_frame_uncompress`
 
@@ -197,6 +212,10 @@ snappy_frame_uncompress(framed, length, uncompressed, consumed) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `framed`, `length`, `uncompressed`, `consumed`.
 
+### Reference
+
+- [`SnappyReference.frameUncompress`](../../lean/Reference/SnappyReference/Frame.lean)
+
 ## Function `snappy_crc32c`
 
 Computes the masked CRC-32C of a range of bytes.
@@ -244,6 +263,10 @@ snappy_crc32c(src, crc) -> status
 - Symbol: `snappy_crc32c`, local to the library.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `src`, `crc`.
+
+### Reference
+
+- [`SnappyReference.crc32c`](../../lean/Reference/SnappyReference/Frame.lean)
 
 ## Test vectors
 

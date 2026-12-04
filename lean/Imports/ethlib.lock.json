@@ -1,0 +1,25 @@
+{
+  "commit": "24f2ccdaeb9fb79a4af73c794f856c17c84a16db",
+  "repository": "https://github.com/ethereum/EthLib",
+  "sha256": {
+    "EthLib/Base/ByteOrder.lean": "911e52f5193eed274fc1e798fc5961e4e897fd4222a77967d32f392375dcfd87",
+    "EthLib/Base/Proofs/ByteList.lean": "95c68a38dde3cee0b291308dc36db99de715788a3602ef7e117286b9c9767748",
+    "EthLib/Base/Proofs/ByteOrder.lean": "9f4a69ad22865e594e7effaa11eb455e4364f859aa1812585997fda7f6e8d44c",
+    "EthLib/Base/Proofs/CodeInjective.lean": "8699918f300a08d18014a9fbb377b9ad12190c940a51d8310be5fed1b17bd0ca",
+    "EthLib/Base/Word32.lean": "c627423a0bac0b2b8349c60d8e0b7933f480b6f7ebd3c5f4f3e1dae23061f9f7",
+    "EthLib/Cryptography/Hash/Crc/Basic.lean": "55776d0c6c4ccc91b2475e65b732158c70f7341a801eedc88aa089d9db3d5802",
+    "EthLib/Cryptography/Hash/Crc/Crc32c.lean": "ca36903a94d8d576433bb798fb44404de6ebc37045fca540ca31f9f0ad776eb0",
+    "EthLib/Networking/Encoding/Varint.lean": "415e713c9564aa5053f2773f65fbc97d331c9787cb39a74b04a79578e52eb3ec",
+    "EthLib/Networking/Proofs/Encoding/Varint.lean": "792f8a5d07cff688a8843326ecf035b8410f84bc420f65b0c86d8d30d8c50702",
+    "EthLib/Networking/Proofs/Snappy/Block.lean": "f81e41b48391a76b1c69f79980c98aa16affde1540a0480f9e2b227847f13697",
+    "EthLib/Networking/Proofs/Snappy/Compress.lean": "5db59da8ad7a7fc8816fc991268a44c3c95b3f988bb825a06b381d3a6d37c64c",
+    "EthLib/Networking/Proofs/Snappy/CompressSize.lean": "543e8bc994fb5537e0c63bb48f0187d0951abab2f5687b61c2b809d4e44c8569",
+    "EthLib/Networking/Proofs/Snappy/Encode.lean": "0704e29b8e85947f2baea253c85f5032966bc1c763d9050706951b8e2eb5e779",
+    "EthLib/Networking/Snappy/Block.lean": "72bc41440cd22ad7c624809f9fb29b5fabd3a7dbd6697f31a1cd393d95c02c45",
+    "EthLib/Networking/Snappy/Compress.lean": "8d8bfaaf510e8420d5c21512ffadf5698d516d046eb4be463be66db446b7b1e3",
+    "EthLib/Networking/Snappy/Encode.lean": "617a54ecd9ade57ab7eaa623ee65577504c5d506935d46a1d8139fa4c8d8bbac",
+    "EthLib/Networking/Snappy/Frame.lean": "c0cee658f8fe5f3d3dcc6e0ba405d206402636e6a105acea02f257a9d574179a",
+    "EthLib/Networking/Snappy/FrameEncode.lean": "014d00c80b536d7b8c91d0f8b06197fc71f341a16bcb4a9e6262c37ed52fb175",
+    "LICENSE": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+  }
+}

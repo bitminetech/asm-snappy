@@ -67,6 +67,22 @@ For each input it compresses, the runner checks:
 - `reference_check.py DUMP` runs in the generator's environment. It has google/snappy and cramjam decode each block, and cramjam each framed stream.
 - It also prints the total size of the library's blocks and of google/snappy's.
 
+## Lean reference vectors
+
+Run these commands from the repo root with the Lean version in `lean-toolchain`.
+
+```bash
+python3 -I tests/runner/check_ethlib.py
+lake build SnappyReference SnappyModels SnappyProofs snappy-reference-vectors
+lake env lean tests/runner/lean/SnappyAxiomAudit.lean
+lake env leanchecker --fresh SnappyProofs
+.lake/build/bin/snappy-reference-vectors ~/.cache/asm-snappy/vectors/*.bin
+```
+
+The Lean runner reads the same vector files as the assembly runner. It checks
+block and frame decoder results, refusal statuses, and the size and round trip
+of EthLib's encoders.
+
 ## ABI check
 
 - The runner makes every library call through `abi_call`.

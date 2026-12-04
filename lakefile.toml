@@ -1,0 +1,40 @@
+name = "asm-snappy"
+version = "0.1.0"
+fixedToolchain = true
+defaultTargets = ["SnappyReference", "SnappyModels", "SnappyProofs"]
+
+[[require]]
+name = "arm64"
+git = "https://github.com/google-deepmind/code-verification"
+rev = "b0f729accbc21a0413e7ca4e1da43fa45b5f2e1b"
+subDir = "arm64-semantics/Arm64"
+
+[[require]]
+name = "x86lean"
+git = "https://github.com/jyh/x86lean"
+rev = "2a32a6ec0b5ddfe625f3720ac647082830390917"
+
+[[lean_lib]]
+name = "ImportedEthLibSnappy"
+srcDir = "lean/Imports/ethlib"
+roots = ["EthLib"]
+globs = ["EthLib.+"]
+
+[[lean_lib]]
+name = "SnappyReference"
+srcDir = "lean/Reference"
+
+[[lean_lib]]
+name = "SnappyModels"
+srcDir = "lean/Models"
+globs = ["SnappyModels.+"]
+
+[[lean_lib]]
+name = "SnappyProofs"
+srcDir = "lean/Proofs"
+leanOptions.warningAsError = true
+
+[[lean_exe]]
+name = "snappy-reference-vectors"
+root = "SnappyVectors"
+srcDir = "tests/runner/lean"

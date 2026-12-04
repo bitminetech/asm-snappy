@@ -37,7 +37,7 @@ SNAPPY_ABI uint64_t snappy_frame_compress(const void *input, void *scratch, void
 SNAPPY_ABI uint64_t snappy_frame_uncompress(const void *framed, const void *length, void *uncompressed,
                                             void *consumed);
 
-enum { OK = 0, BUFFER_TOO_SMALL = 1, CORRUPT = 2 };
+enum { OK = 0, BUFFER_TOO_SMALL = 1, CORRUPT = 2, TOO_LARGE = 3 };
 #define SCRATCH_COMPRESS 32776
 #define SCRATCH_FRAME 109272
 #define LARGE_LENGTH (64u << 20) /* reject cases claiming more than this get a small buffer */
@@ -394,6 +394,29 @@ static uint8_t *read_file(const char *path, size_t *len) {
     return data;
 }
 
+static int check_frame_size_limit(void) {
+    /* Sizing requires only the header. These counts need no backing payload. */
+    const uint64_t largest = UINT64_C(0xfff8003ffe000fd5);
+    const uint64_t counts[] = {largest, largest + 1, UINT64_MAX - 31};
+    int failed = 0;
+    for (size_t i = 0; i < sizeof counts / sizeof counts[0]; i++) {
+        uint64_t header[] = {24 + counts[i], 24, counts[i]};
+        uint64_t size = 0;
+        uint64_t status = CALL(F_FRAME_COMPRESS_SIZE, snappy_frame_compress_size, header, &size);
+        uint64_t expected_status = i == 0 ? OK : TOO_LARGE;
+        uint64_t expected_size = i == 0 ? UINT64_MAX : 0;
+        if (status != expected_status || size != expected_size) {
+            fprintf(stderr, "frame size for %llu bytes: status %llu, size %llu\n",
+                    (unsigned long long)counts[i], (unsigned long long)status, (unsigned long long)size);
+            failed = 1;
+        }
+    }
+    printf("%s frame_compress_size limits\n", failed ? "FAIL" : "PASS");
+    fn_files[F_FRAME_COMPRESS_SIZE]++;
+    if (failed) fn_failed_files[F_FRAME_COMPRESS_SIZE]++;
+    return failed;
+}
+
 static int run_file(const char *dir, const char *name) {
     char path[4096];
     snprintf(path, sizeof path, "%s/%s", dir, name);
@@ -461,7 +484,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: runner VECTOR_DIR FILE ...\n");
         return 2;
     }
-    int failed = 0;
+    int failed = check_frame_size_limit();
     const char *dump_name = getenv("SNAPPY_DUMP");
     if (dump_name && !(dump = fopen(dump_name, "wb"))) {
         fprintf(stderr, "cannot write %s\n", dump_name);
