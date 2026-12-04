@@ -5,7 +5,7 @@ namespace Snappy.FrameCompress.ARM64
 open Arm64 SnappyProofs.ARM64Memory
 open Snappy.ReadLength.ARM64 (Region)
 open Snappy.GetUncompressedLength.ARM64 (StackReadable disjointOffsets)
-open Snappy.CompressBlock.ARM64 (callCount callSource callOutput CallEntry OutsideCode)
+open Snappy.CompressBlock.ARM64 (callCount callSource callOutput CallEntry OutsideCode outputBudget)
 
 structure ChunkEncoderReady (initial : Invocation) (cpu : State) (position width preambleLength : Nat) : Prop where
   current : cpu.sp = stackFloor initial.cpu
@@ -55,7 +55,8 @@ theorem replay_block_grants {s : Invocation} {cpu : State} {position width pream
   have scratchMapped := entry.scratchFits
   have maxBound := scratch_fits widthLimit
   have preLength := chunk.preLength
-  have outputFits : blockOffset + preambleLength + SnappyReference.blockBound width ≤ s.place.scratchCapacity := by
+  have outputFits : blockOffset + preambleLength + outputBudget 32 width ≤ s.place.scratchCapacity := by
+    change blockOffset + preambleLength + SnappyReference.blockBound width ≤ s.place.scratchCapacity
     omega
   have tableFits : 8 + 32768 ≤ s.place.scratchCapacity := by
     change 109272 ≤ s.place.scratchCapacity at capacity
