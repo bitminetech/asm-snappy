@@ -513,9 +513,10 @@ snappy_compress_block(src, table, cursor) -> status
 - Give room at `cursor` for 32 + n + n / 6 bytes, for n bytes of `src`.
 - Keep the scratch table, cursor slot, and output capacity disjoint from one
   another, the source descriptor, the source bytes, and the linked code.
-- Keep the argument ranges mapped through return. The ARM64 scratch table
-  must have a representable one-past-end address. The verified x86-64 profile
-  uses ordinary userspace mappings below `2^47` for the arguments, stack, and code.
+- Keep the argument ranges mapped through return. On ARM64 and RV64, the
+  scratch table must have a representable one-past-end address. The verified
+  x86-64 profile uses ordinary userspace mappings below `2^47` for the arguments,
+  stack, and code.
 
 ### Function does
 

@@ -1057,6 +1057,27 @@
           "symbol": "_snappy_compress"
         }
       }
+    },
+    {
+      "function": "snappy_compress_block",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "CompressBlockRISCV",
+      "expectedModule": "SnappyProofs.CompressBlock.RISCV64Expected",
+      "expected": "Snappy.CompressBlock.RISCV64.contract",
+      "proofModule": "SnappyProofs.CompressBlock.RISCV64Equal",
+      "theorem": "RISCV64.snappy_compress_block.equal",
+      "trustedModules": [
+        "SnappyProofs.CompressBlock.RISCV64Verified"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-riscv64-lp64d-core-leaf-ordinary-ram",
+          "symbol": "snappy_compress_block",
+          "executableExtent": 1058,
+          "linkedAlignment": 4
+        }
+      }
     }
   ]
 }
