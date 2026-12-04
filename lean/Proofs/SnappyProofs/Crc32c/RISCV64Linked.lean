@@ -37,10 +37,12 @@ private theorem firstHalfword (memory : Memory) (pc : Addr) :
   rw [← whole]
   exact BitVec.extractLsb'_append_eq_right
 
-private theorem instructionBits_loaded (memory : Memory) (pc : Addr)
-    {site : Site} (member : site ∈ sites) (loaded : LoadedSite memory pc site) :
+private theorem instructionBits_loaded (memory : Memory) (pc : Addr) {site : Site}
+    (width : match site.encoding with
+      | .compressed word => isRVC word = true
+      | .base word => isRVC (Sail.BitVec.extractLsb word 15 0) = false)
+    (loaded : LoadedSite memory pc site) :
     instructionBits memory pc = site.encoding.fetchWord := by
-  have width := siteWidth member
   unfold LoadedSite at loaded
   unfold instructionBits
   cases shape : site.encoding with
@@ -59,19 +61,21 @@ private theorem instructionBits_loaded (memory : Memory) (pc : Addr)
     rw [← half, width, loaded]
     rfl
 
-/-- A decoded retirement is also the real fetched retirement at a loaded site
-when the call owns the model's required fetch granules. -/
-theorem retire_loaded_site (m m' : RegisterMachine) (memory : Memory) (pc : Addr) {site : Site}
-    (member : site ∈ sites) (loaded : LoadedSite memory pc site)
+/-- Relate a checked instruction to real fetched retirement when the call owns
+the model's required fetch granules. -/
+theorem retire_loaded_encoding (m m' : RegisterMachine) (memory : Memory) (pc : Addr) {site : Site}
+    (width : match site.encoding with
+      | .compressed word => isRVC word = true
+      | .base word => isRVC (Sail.BitVec.extractLsb word 15 0) = false)
+    (loaded : LoadedSite memory pc site)
     (regPC : m.regs.get? .PC = some pc) (halfAligned : Sail.BitVec.access pc 0 = 0#1)
     (profile : DecodeProfile m) (bare : BareMachine m) (ram : RAMAgrees memory m)
-    (allowed : FetchGrants memory m pc)
+    (allowed : FetchGrants memory m pc) (decoded : site.encoding.decode.run m = .ok site.instruction m)
     (retires : (retireScalar site.encoding.bytes.length site.instruction).run m = .ok true m') :
     retireFetched.run m = .ok (some site.instruction) m' := by
   have compressed := zca_at_misa m _ profile.misaValue (by decide +kernel)
   have fetched := fetch_RAM m memory pc regPC halfAligned compressed bare ram allowed
-  rw [instructionBits_loaded memory pc member loaded] at fetched
-  have decoded := decoded_at m profile member
+  rw [instructionBits_loaded memory pc width loaded] at fetched
   cases shape : site.encoding with
   | compressed word =>
     rw [shape] at fetched decoded retires
@@ -79,6 +83,16 @@ theorem retire_loaded_site (m m' : RegisterMachine) (memory : Memory) (pc : Addr
   | base word =>
     rw [shape] at fetched decoded retires
     exact retireFetched_base m m' word site.instruction fetched decoded retires
+
+theorem retire_loaded_site (m m' : RegisterMachine) (memory : Memory) (pc : Addr) {site : Site}
+    (member : site ∈ sites) (loaded : LoadedSite memory pc site)
+    (regPC : m.regs.get? .PC = some pc) (halfAligned : Sail.BitVec.access pc 0 = 0#1)
+    (profile : DecodeProfile m) (bare : BareMachine m) (ram : RAMAgrees memory m)
+    (allowed : FetchGrants memory m pc)
+    (retires : (retireScalar site.encoding.bytes.length site.instruction).run m = .ok true m') :
+    retireFetched.run m = .ok (some site.instruction) m' :=
+  retire_loaded_encoding m m' memory pc (siteWidth member) loaded regPC halfAligned profile bare ram allowed
+    (decoded_at m profile member) retires
 
 /-- A four-byte aligned instruction fetch reads a full word. At a halfword
 boundary, a base-width instruction needs two halfword fetches. -/

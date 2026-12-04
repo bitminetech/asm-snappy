@@ -264,6 +264,15 @@ addresses. Previous output and stack contents may vary.
   area, and sets the direction flag to zero as required by the core ABI.
   For `n` framed bytes and requested length `l`, the modeled instruction
   bound is `72 + 780*n + 19*l`.
+- RISC-V `equal` for Linux. The
+  [expected core contract](../../lean/Proofs/SnappyProofs/FrameUncompress/RISCV64Expected.lean)
+  covers the linked 498-byte RV64GC core and its length reader, block decoder,
+  and CRC-32C calls. The caller supplies the declared ordinary RAM spans,
+  a separate 128-byte stack area, and a valid return link. The wrapper entry
+  is 4-byte aligned and the mapped instruction image includes the two bytes
+  after the final compressed instruction for Sail's fetch model. For `n`
+  framed bytes and requested length `l`, the modeled instruction bound is
+  `78 + (7*n + 7*l + 850)*n + 18*l`.
 
 ## Function `snappy_crc32c`
 

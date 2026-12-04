@@ -239,4 +239,81 @@ theorem public_schedule_owned {call : Invocation} (entry : Entry call) :
   rw [List.drop_zero] at owned
   exact owned
 
+set_option maxHeartbeats 4000000 in
+theorem suffix_covered {call : Invocation} (entry : Entry call) (fuel : Nat)
+    (past : List Event) (consumed : Nat) (produced bytes : ByteArray)
+    (initialized : PrefixCovered call.place.output.base past produced.size)
+    (success : suffixResult call consumed produced fuel = some bytes) :
+    PrefixCovered call.place.output.base
+      (past ++ scheduleSteps call.place consumed produced.size (suffixTape call consumed produced.size fuel))
+      bytes.size := by
+  induction fuel generalizing past consumed produced with
+  | zero =>
+    cases remainder : call.place.input.drop consumed with
+    | nil =>
+      have eq : produced = bytes := by
+        unfold suffixResult at success
+        rw [remainder] at success
+        simp only [decompressElements, Except.toOption, finishDecode, Option.filter_some] at success
+        split at success
+        · exact Option.some.inj success
+        · contradiction
+      exact eq ▸ initialized.extend
+    | cons tag rest => simp [suffixResult, remainder, decompressElements, finishDecode, Except.toOption] at success
+  | succ fuel ih =>
+    cases remainder : call.place.input.drop consumed with
+    | nil =>
+      have size : produced = bytes := by
+        unfold suffixResult at success
+        rw [remainder] at success
+        simp only [decompressElements, Except.toOption, finishDecode, Option.filter_some] at success
+        split at success
+        · exact Option.some.inj success
+        · contradiction
+      exact size ▸ initialized.extend
+    | cons tag rest =>
+      have length : rest.length + 1 = call.place.source.size - consumed := by
+        have h := congrArg List.length remainder
+        rw [List.length_drop, entry.inputSize, List.length_cons] at h
+        omega
+      have available : consumed < call.place.source.size := by omega
+      have restLength : rest.length = call.place.source.size - (consumed + 1) := by omega
+      let head := headerControl call.place.output.size produced.size tag rest
+      have checked := header_owned entry past consumed produced.size tag rest available restLength initialized
+      have observed := observeHeader_matches call.place.output.size produced tag rest
+      change _ = head.next at observed
+      have reduction := success
+      unfold suffixResult at reduction
+      rw [remainder, decompressElements_first] at reduction
+      cases result : relativeElement call.place.output.size tag rest produced with
+      | none =>
+        rw [result] at reduction
+        simp [finishDecode] at reduction
+      | some accepted =>
+        have action : head.next = some (accepted.1, accepted.2.size) := by
+          rw [← observed, result]
+          rfl
+        have farther : suffixResult call (consumed + 1 + accepted.1) accepted.2 fuel = some bytes := by
+          have suffix : call.place.input.drop (consumed + 1 + accepted.1) = rest.drop accepted.1 := by
+            rw [← List.drop_drop, ← List.drop_drop, remainder]
+            rfl
+          unfold suffixResult
+          rw [suffix]
+          rw [result] at reduction
+          exact reduction
+        have tail : rest.drop accepted.1 = call.place.input.drop (consumed + 1 + accepted.1) := by
+          rw [← List.drop_drop, ← List.drop_drop, remainder]
+          rfl
+        have known := ih (past ++ headerSchedule call.place consumed produced.size head)
+          (consumed + 1 + accepted.1) accepted.2 (checked.2 _ _ action) farther
+        simpa only [suffixTape, remainder, controlTape, scheduleSteps, ← show head =
+          headerControl call.place.output.size produced.size tag rest from rfl, action, tail, List.append_assoc] using known
+
+theorem public_schedule_covers_result {call : Invocation} (entry : Entry call) {bytes : ByteArray}
+    (success : suffixResult call 0 ByteArray.empty call.place.source.size = some bytes) :
+    PrefixCovered call.place.output.base (publicSchedule call.place) bytes.size := by
+  have found := suffix_covered entry call.place.source.size (prologueSchedule call.place) 0 ByteArray.empty bytes
+    (fun _ impossible => False.elim (Nat.not_lt_zero _ impossible)) success
+  simpa only [publicSchedule, publicEncoding, suffixTape, List.drop_zero, ByteArray.size_empty] using found
+
 end Snappy.UncompressBlock.RISCV64
