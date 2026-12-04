@@ -468,6 +468,15 @@ snappy_uncompress_block(src, dst) -> status
   The proof checks the exact metadata-dependent access trace and requires
   every output read to follow a write to that byte in the same invocation.
 
+- The [RV64 contract](../../lean/Proofs/SnappyProofs/UncompressBlock/RISCV64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/UncompressBlock/RISCV64Equal.lean)
+  cover the Linux LP64D leaf. The checked image has 302 instruction bytes
+  and two additional executable bytes for the Sail model's final instruction
+  fetch. The caller supplies disjoint Span grants. The public element metadata
+  and Span geometry determine the trace. The proof allows arbitrary prior
+  destination bytes and checks the EthLib result, corruption status, and
+  preservation of memory outside the destination.
+
 ## Function `snappy_compress_block`
 
 Writes the literal and copy elements for up to 65536 bytes.
