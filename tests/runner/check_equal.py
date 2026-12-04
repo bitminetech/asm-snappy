@@ -55,10 +55,14 @@ def read_scope(trusted):
         if any(type(offset) is not int or offset < 0 for offset in offsets) or len(set(offsets)) != len(offsets):
             raise ValueError(f"{key}: invalid registered call site")
         for data in claim.get("readOnlyData", []):
-            if (key[1] != "arm64" or not IDENT.fullmatch(data["image"]) or not IDENT.fullmatch(data["words"])
-                    or any(type(data[field]) is not int or data[field] < 0 for field in ("offset", "adr", "register"))
-                    or data["adr"] % 4 or data["register"] >= 31):
-                raise ValueError(f"{key}: invalid registered ARM64 read-only data reference")
+            common = (IDENT.fullmatch(data["image"]) and IDENT.fullmatch(data["words"])
+                      and all(type(data[field]) is int and data[field] >= 0 for field in ("offset", "register")))
+            arm = (key[1] == "arm64" and type(data.get("adr")) is int and data["adr"] >= 0
+                   and data["adr"] % 4 == 0 and data["register"] < 31)
+            x86 = (key[1] == "x86_64" and type(data.get("ripLea")) is int and data["ripLea"] >= 0
+                   and data["register"] < 16 and ("archiveSigned" not in data or IDENT.fullmatch(data["archiveSigned"])))
+            if not common or not (arm or x86):
+                raise ValueError(f"{key}: invalid registered read-only data reference")
     return claims
 
 

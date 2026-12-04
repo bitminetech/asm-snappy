@@ -350,6 +350,40 @@
           "symbol": "snappy_crc32c"
         }
       }
+    },
+    {
+      "function": "snappy_crc32c",
+      "isa": "x86_64",
+      "proof": "equal",
+      "image": "Crc32c",
+      "expectedModule": "SnappyProofs.Crc32c.X86_64Expected",
+      "expected": "Snappy.Crc32c.X86_64.expected",
+      "proofModule": "SnappyProofs.Crc32c.X86_64Equal",
+      "theorem": "X86_64.snappy_crc32c.equal",
+      "readOnlyData": [
+        {
+          "image": "Crc32cTable",
+          "words": "tableWords",
+          "offset": 2600,
+          "ripLea": 10,
+          "register": 9,
+          "archiveSigned": "_snappy_frame_uncompress"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-sysv-core-leaf-crc-table",
+          "symbol": "snappy_crc32c"
+        },
+        "windows": {
+          "abi": "windows-sysv-core-leaf-crc-table",
+          "symbol": "snappy_crc32c"
+        },
+        "macos": {
+          "abi": "macos-sysv-core-leaf-crc-table",
+          "symbol": "snappy_crc32c"
+        }
+      }
     }
   ]
 }

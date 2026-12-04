@@ -303,6 +303,11 @@ is public. The caller may supply arbitrary previous bytes in the output word.
   checks the fetched lookup loop against EthLib. The loader provides the
   callable instruction image and the read-only CRC table at its linked address.
 
+- x86-64 `equal` for Linux, Windows and macOS. The
+  [expected System V core contract](../../lean/Proofs/SnappyProofs/Crc32c/X86_64Expected.lean)
+  covers the fetched loop, the exact table reference, and the caller's return
+  address slot. The same core calling convention applies across the three builds.
+
 ## Test vectors
 
 - Generated vectors: [tests/generator/generate.py](../../tests/generator/generate.py).

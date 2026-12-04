@@ -47,9 +47,10 @@ checked callee and rejects circular proof dependencies. The external caller esta
 continuation, machine features, and live memory grants specified by the
 contract.
 
-For ARM64 CRC-32C, CI decodes the linked `ADR` reference and compares all
-256 table words at its target. The receipt records the table extent and its
-digest for both the archive and linked runner.
+For CRC-32C, CI decodes ARM64 `ADR` and x86-64 RIP-relative `LEA` references
+and compares all 256 table words at their targets. The x86-64 Mach-O archive
+check applies the registered signed displacement relocation before checking
+the instruction image. The receipt records each table extent and digest.
 
 The check trusts Lean 4.36.0, the pinned ISA models, the artifact producers,
 the GitHub Actions run and artifact provenance, and the pinned LLVM tools

@@ -170,20 +170,48 @@ def check_load_fixups(binary, address, size, executable_extent, os_name):
         raise ValueError(f"{binary}: relocation or load fixup can touch the reviewed image")
 
 
-def verify_data(binary, address, body, text, text_address, relocations, regions, os_name, archive):
+def relocate_x86_data(binary, address, body, relocations, regions):
+    fields = {address + region["ripLea"] + 3: region["archiveSigned"] for region in regions
+              if "archiveSigned" in region}
+    if len(relocations) != len(fields):
+        raise ValueError(f"{binary}: unexpected Mach-O data relocation count")
+    relocated, applied = bytearray(body), []
+    for site, kind, target in relocations:
+        offset = site - address
+        if kind != "X86_64_RELOC_SIGNED" or fields.pop(site, None) != target or not 0 <= offset <= len(body) - 4:
+            raise ValueError(f"{binary}: unexpected Mach-O data relocation at {site:#x}")
+        addend = int.from_bytes(body[offset:offset + 4], "little", signed=True)
+        resolved = symbol_address(binary, target) + addend - (site + 4)
+        relocated[offset:offset + 4] = resolved.to_bytes(4, "little", signed=True)
+        applied.append({"address": hex(site), "kind": kind, "target": target, "addend": addend})
+    return relocated, applied
+
+
+def verify_data(binary, address, body, text, text_address, relocations, regions, isa, os_name, archive):
     records = []
     for region in regions:
         data = instructions["image_words"](region["image"], region["words"], 4)
         base = address + region["offset"]
         start = base - text_address
-        site = region["adr"]
-        if not 0 <= site <= len(body) - 4 or not 0 <= start <= len(text) - len(data):
-            raise ValueError(f"{binary}: read-only data or its ADR falls outside the reviewed image")
-        word = int.from_bytes(body[site:site + 4], "little")
-        imm = ((word >> 5) & 0x7ffff) << 2 | ((word >> 29) & 3)
-        offset = (imm ^ (1 << 20)) - (1 << 20)
-        if word & 0x9f000000 != 0x10000000 or word & 31 != region["register"] or address + site + offset != base:
-            raise ValueError(f"{binary}: ADR does not reach the reviewed data")
+        site = region["adr"] if isa == "arm64" else region["ripLea"]
+        if not 0 <= start <= len(text) - len(data):
+            raise ValueError(f"{binary}: read-only data falls outside the reviewed section")
+        if isa == "arm64" and 0 <= site <= len(body) - 4:
+            word = int.from_bytes(body[site:site + 4], "little")
+            imm = ((word >> 5) & 0x7ffff) << 2 | ((word >> 29) & 3)
+            offset = (imm ^ (1 << 20)) - (1 << 20)
+            matches = (word & 0x9f000000 == 0x10000000 and word & 31 == region["register"]
+                       and address + site + offset == base)
+        elif isa == "x86_64" and 0 <= site <= len(body) - 7:
+            rex, opcode, modrm = body[site:site + 3]
+            register = ((rex & 4) << 1) | ((modrm >> 3) & 7)
+            offset = int.from_bytes(body[site + 3:site + 7], "little", signed=True)
+            matches = (rex & 0xfb == 0x48 and opcode == 0x8d and modrm & 0xc7 == 5
+                       and register == region["register"] and address + site + 7 + offset == base)
+        else:
+            matches = False
+        if not matches:
+            raise ValueError(f"{binary}: the reviewed instruction does not reach the read-only data")
         if text[start:start + len(data)] != data:
             raise ValueError(f"{binary}: read-only data bytes differ from the reviewed Lean image")
         if archive:
@@ -192,7 +220,7 @@ def verify_data(binary, address, body, text, text_address, relocations, regions,
         else:
             check_load_fixups(binary, base, len(data), len(data), os_name)
         records.append({"image": region["image"], "address": hex(base), "length": len(data),
-                        "adr": hex(address + site), "sha256": hashlib.sha256(data).hexdigest()})
+                        "reference": hex(address + site), "sha256": hashlib.sha256(data).hexdigest()})
     return records
 
 
@@ -226,6 +254,8 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
             body, applied = relocate_riscv_leaf(binary, address, body, in_body)
         elif isa == "arm64" and calls:
             body, applied = relocate_arm64_calls(binary, address, body, in_body, calls)
+        elif isa == "x86_64" and os_name == "macos" and data_regions:
+            body, applied = relocate_x86_data(binary, address, body, in_body, data_regions)
         elif in_body:
             raise ValueError(f"{binary}: unmodeled archive relocation in {symbol}")
     else:
@@ -237,7 +267,7 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
               "linkedAddress": hex(address), "textAddress": hex(start), "textOffset": hex(offset),
               "length": size, "localRelocations": applied}
     if data_regions:
-        record["readOnlyData"] = verify_data(binary, address, body, data, start, relocations, data_regions,
+        record["readOnlyData"] = verify_data(binary, address, body, data, start, relocations, data_regions, isa,
                                              os_name, archive)
     if not archive:
         record["executableExtent"] = extent
