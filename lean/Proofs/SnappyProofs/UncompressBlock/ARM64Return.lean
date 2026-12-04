@@ -26,7 +26,7 @@ private theorem return_address_next (base : Address) (ok : Bool) :
       base + BitVec.ofNat 64 (4 * (returnIndex ok + 1)) := by
   cases ok <;> simp [returnIndex, BitVec.add_assoc]
 
-private def expectedReturn (initial : State) (ok : Bool) : State :=
+def returnState (initial : State) (ok : Bool) : State :=
   { initial with
     regs := initial.regs.write 0 (BitVec.zeroExtend 64 (returnStatus ok))
     pc := initial.readReg64 (.gpr 30) }
@@ -37,7 +37,7 @@ SP, and write the appropriate status before returning through the caller link. -
 theorem replay_return {base : Address} {initial : State} (ok : Bool)
     (running : initial.status = .Running) (loaded : ImageLoaded base initial.mem)
     (pc : initial.pc = base + BitVec.ofNat 64 (4 * returnIndex ok)) :
-    ∃ trace, TracedSteps base 2 trace initial (expectedReturn initial ok) := by
+    ∃ trace, TracedSteps base 2 trace initial (returnState initial ok) := by
   let beforeRet := (program base).evalInst (setStatusInstruction ok) initial
   have beforeMem : beforeRet.mem = initial.mem := rfl
   have beforeLive : beforeRet.status = .Running := running
@@ -51,13 +51,13 @@ theorem replay_return {base : Address} {initial : State} (ok : Bool)
   have secondFetch : (program base).fetchMem beforeRet.mem beforeRet.pc = some returnInstruction := by
     rw [beforePC, fetch_word secondLoaded (return_index_valid ok).2]
     exact (return_decode ok).2
-  have final : (program base).evalInst returnInstruction beforeRet = expectedReturn initial ok := by
+  have final : (program base).evalInst returnInstruction beforeRet = returnState initial ok := by
     simp [beforeRet, program, Program.evalInst, execInstWithSvc, setStatusInstruction, returnInstruction,
-      expectedReturn, State.advancePC, State.setPC, State.readReg64, State.writeReg, State.writeReg64,
+      returnState, State.advancePC, State.setPC, State.readReg64, State.writeReg, State.writeReg64,
       RegFile.read, RegFile.write]
   refine ⟨instructionAccess initial (setStatusInstruction ok) ++
     (instructionAccess beforeRet returnInstruction ++ []), ?_⟩
   rw [← final]
-  exact .step running firstFetch (.step beforeLive secondFetch (.done _))
+  exact .step ⟨returnIndex ok, (return_index_valid ok).1, pc, (return_decode ok).1⟩ running firstFetch (.step ⟨returnIndex ok + 1, (return_index_valid ok).2, beforePC, (return_decode ok).2⟩ beforeLive secondFetch (.done _))
 
 end Snappy.UncompressBlock.ARM64

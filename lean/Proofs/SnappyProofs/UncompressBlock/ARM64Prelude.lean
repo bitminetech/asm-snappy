@@ -1,4 +1,5 @@
 import SnappyProofs.UncompressBlock.ARM64Memory
+import SnappyProofs.UncompressBlock.ARM64Arithmetic
 
 namespace Snappy.UncompressBlock.ARM64
 
@@ -42,14 +43,6 @@ theorem can_read_split (memory : Memory) (address : Address) (first second : Nat
   exact ⟨Bool.and_eq_true_iff.mpr ⟨granted.1.1, granted.2.1⟩,
     Bool.and_eq_true_iff.mpr ⟨granted.1.2, granted.2.2⟩⟩
 
-private theorem no_carry_add (left right : BitVec 64) :
-    (AddWithCarry64 left right false).1 = left + right := by
-  apply BitVec.eq_of_toNat_eq
-  simp only [AddWithCarry64, Bool.false_eq_true, ite_false, BitVec.zero_add, BitVec.truncate_eq_setWidth,
-    BitVec.toNat_add, BitVec.toNat_setWidth_of_le (by decide : 64 ≤ 65), BitVec.toNat_setWidth]
-  have l := left.isLt
-  have r := right.isLt
-  rw [Nat.mod_eq_of_lt (show right.toNat + left.toNat < 2 ^ 65 by omega), Nat.add_comm]
 
 def prelude : List Instr :=
   [.ldp .W64 false (.gpr 2) (.gpr 3) (.Offset (.gpr 0) 0),
@@ -74,7 +67,8 @@ theorem prelude_values {initial : State} (entry : CallEntry initial) :
       after.readReg64 (.gpr 3) = sourceBase initial + BitVec.ofNat 64 (sourceSize initial) ∧
       after.readReg64 (.gpr 4) = outputBase initial ∧
       after.readReg64 (.gpr 5) = outputBase initial + BitVec.ofNat 64 (outputSize initial) ∧
-      after.readReg64 (.gpr 6) = outputBase initial := by
+      after.readReg64 (.gpr 6) = outputBase initial ∧ after.sp = initial.sp ∧
+      after.readReg64 (.gpr 30) = initial.readReg64 (.gpr 30) := by
   obtain ⟨in1, in2⟩ := can_read_split initial.mem (sourceSpan initial) 8 8 entry.sourceSpanReadable
   obtain ⟨out1, out2⟩ := can_read_split initial.mem (outputSpan initial) 8 8 entry.outputSpanReadable
   change initial.mem.canRead (initial.regs.regs 0#5) 8 = true at in1
@@ -84,7 +78,7 @@ theorem prelude_values {initial : State} (entry : CallEntry initial) :
   simp [evalPrelude, prelude, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
     checkRegSPAligned, AddrMode.baseReg, State.readReg, State.readReg64, State.writeReg,
     State.writeReg64, State.setPC, State.advancePC, State.setPState, RegFile.write, RegFile.read,
-    evalAddSub, shiftVal, shift64, evalLogical, no_carry_add, in1, in2, out1, out2, entry.running,
+    evalAddSub, shiftVal, shift64, evalLogical, add_word, in1, in2, out1, out2, entry.running,
     sourceBase, sourceSize, sourceSpan, outputBase, outputSize, outputSpan, Memory.readSized,
     BitVec.add_assoc]
 
@@ -112,7 +106,7 @@ theorem prelude_prefix_state {initial : State} (entry : CallEntry initial) (inde
     simp [preludePrefix, prelude, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
       checkRegSPAligned, AddrMode.baseReg, State.readReg, State.readReg64, State.writeReg,
       State.writeReg64, State.setPC, State.advancePC, State.setPState, RegFile.write, RegFile.read,
-      evalAddSub, shiftVal, shift64, evalLogical, no_carry_add, in1, in2, out1, out2, entry.running,
+      evalAddSub, shiftVal, shift64, evalLogical, add_word, in1, in2, out1, out2, entry.running,
       BitVec.add_assoc]
 
 theorem prelude_prefix_next (state : State) (index : Nat) (inside : index < 5) :

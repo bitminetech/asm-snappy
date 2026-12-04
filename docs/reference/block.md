@@ -411,6 +411,15 @@ snappy_uncompress_block(src, dst) -> status
 
 - [`SnappyReference.uncompressBlock`](../../lean/Reference/SnappyReference/Block.lean)
 
+### Equal proof
+
+- The [ARM64 contract](../../lean/Proofs/SnappyProofs/UncompressBlock/ARM64Expected.lean)
+  and [proof](../../lean/Proofs/SnappyProofs/UncompressBlock/ARM64Equal.lean)
+  cover the linked leaf entry. The caller supplies disjoint Span grants and a
+  return address outside the code image. Span geometry and the EthLib element
+  metadata are public. Literal payload and previous output bytes may vary.
+  Accesses to the output range read only bytes written during the call.
+
 ## Function `snappy_compress_block`
 
 Writes the literal and copy elements for up to 65536 bytes.

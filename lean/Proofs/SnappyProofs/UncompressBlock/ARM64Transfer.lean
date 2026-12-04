@@ -117,9 +117,9 @@ theorem replay_transfer {base : Address} {initial : State} (transfer : Transfer)
   have second : TracedSteps base 1 (instructionAccess mid transfer.store ++ []) mid
       (transfer.after initial) := by
     rw [← storeEffect]
-    exact .step midRunning storeFetch (.done _)
+    exact .step ⟨transfer.index + 1, storeInside, midPC, storeDecoded⟩ midRunning storeFetch (.done _)
   refine ⟨instructionAccess initial transfer.load ++ (instructionAccess mid transfer.store ++ []),
-    .step running loadFetch ?_⟩
+    .step ⟨transfer.index, loadInside, pc, loadDecoded⟩ running loadFetch ?_⟩
   rw [loadEffect]
   exact second
 

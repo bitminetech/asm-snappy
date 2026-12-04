@@ -74,9 +74,9 @@ theorem replay_decrement_and_repeat {base : Address} {current : State} (transfer
   have next : TracedSteps base 1 (instructionAccess mid transfer.repeat ++ []) mid
       (transfer.afterRepeat base current) := by
     rw [← repeat_effect transfer base current pc]
-    exact .step running repeatFetch (.done _)
+    exact .step ⟨transfer.index + 3, repeatInside, midPC, repeatDecoded⟩ running repeatFetch (.done _)
   refine ⟨instructionAccess current transfer.decrement ++ (instructionAccess mid transfer.repeat ++ []),
-    .step running decrementFetch ?_⟩
+    .step ⟨transfer.index + 2, decrementInside, pc, decrementDecoded⟩ running decrementFetch ?_⟩
   rw [decrement_effect]
   exact next
 

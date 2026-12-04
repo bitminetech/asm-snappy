@@ -44,7 +44,7 @@ theorem live_instruction {base : BitVec 64} {state : State} {index : Nat}
     refine ⟨instruction, rfl, Step.exec running ?_⟩
     rw [pc, fetch_word loaded inside, selected]
 
-private def displacementTarget (index : Nat) (offset : BitVec 64) : Nat :=
+def displacementTarget (index : Nat) (offset : BitVec 64) : Nat :=
   ((BitVec.ofNat 64 (4 * index) + offset).toNat) / 4
 
 /-- Syntactic successors for the decoded local control flow. RET exits
@@ -79,12 +79,12 @@ theorem successors_rank :
 theorem rank_bound : ∀ index : Fin 95, controlRanks[index.val]! ≤ 22 := by
   decide +kernel
 
-private def clobberable : Reg → Bool
+def clobberable : Reg → Bool
   | .gpr r => r < 13
   | .xzr => true
   | .sp => false
 
-private def localAddress : AddrMode → Bool
+def localAddress : AddrMode → Bool
   | .Offset (.gpr r) offset => (r == 0 || r == 1) && offset == 0
   | .PostIndex (.gpr r) amount => (r == 2 || r == 6 || r == 11) &&
       (amount == 1 || amount == 2 || amount == 4 || amount == 8)
