@@ -19,6 +19,7 @@ structure CompressionFinished (g : SearchGeometry) (s ready : State) (bytes : By
   reference : SnappyReference.blockElementsEncoding g.input bytes
   extent : initialSize ≤ bytes.size
   effects : EncodingFrame g s.mem ready.mem bytes.size
+  tight : bytes.size ≤ g.input.size + g.input.size / 15 + 1
 
 private theorem SearchState.finish_edge {g : SearchGeometry} {s : State} {emitted : ByteArray}
     (h : SearchState g s emitted) (tail : s.pc = g.base + 552#64) :
@@ -43,7 +44,7 @@ private theorem SearchState.finish_edge {g : SearchGeometry} {s : State} {emitte
   have next : ready.readReg64 .x5 = g.output + BitVec.ofNat 64 complete.size := by
     rw [cursor, h.cursor, size, BitVec.add_assoc, BitVec.ofNat_add_ofNat]
   rw [h.size] at progress
-  refine ⟨ready, complete, ⟨progress.weaken (by omega), pc, live, readyImage, payload, next, reference, ?_, ?_⟩⟩
+  refine ⟨ready, complete, ⟨progress.weaken (by omega), pc, live, readyImage, payload, next, reference, ?_, ?_, ?_⟩⟩
   · rw [size]
     omega
   · intro loc outAway _
@@ -51,6 +52,7 @@ private theorem SearchState.finish_edge {g : SearchGeometry} {s : State} {emitte
     intro i hi
     rw [h.cursor, BitVec.add_assoc, BitVec.ofNat_add_ofNat]
     exact outAway _ (by omega)
+  · exact final_chunk_size emitted g.input _ inRange h.produced.valid.tight
 
 /-- Every linked search edge terminates at the common release block.
 The bytes written up to the release are a valid EthLib Snappy encoding. -/

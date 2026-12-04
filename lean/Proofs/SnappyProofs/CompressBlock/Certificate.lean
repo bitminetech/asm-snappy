@@ -12,9 +12,10 @@ structure CertifiedPrefix (input emitted : ByteArray) (position : Nat) : Prop wh
   inRange : position ≤ input.size
   reads : Reads input.size emitted.toList [] (input.toList.take position)
   budget : 6 * emitted.size ≤ 7 * position
+  tight : 15 * emitted.size ≤ 16 * position
 
 theorem CertifiedPrefix.start (input : ByteArray) : CertifiedPrefix input ByteArray.empty 0 := by
-  refine ⟨by omega, ?_, by decide⟩
+  refine ⟨by omega, ?_, by decide, by decide⟩
   simpa using Reads.nil input.size []
 
 /-- Appending the pending literal followed by a match maintains the
@@ -32,10 +33,13 @@ theorem CertifiedPrefix.advance {input emitted : ByteArray} {lo hi offset length
   have hiRange : hi ≤ input.size := by omega
   have finite : hi - lo ≤ 2 ^ 32 := by omega
   refine ⟨inRange, appendCopies_reads (appendLiteral_reads cert.reads ordered hiRange finite)
-    positive fitsOffset priorMatch inRange matching, ?_⟩
-  have budget := cert.budget
-  have next := literal_copies_bound emitted input lo hi offset length hiRange minMatch
-  omega
+    positive fitsOffset priorMatch inRange matching, ?_, ?_⟩
+  · have budget := cert.budget
+    have next := literal_copies_bound emitted input lo hi offset length hiRange minMatch
+    omega
+  · have budget := cert.tight
+    have next := copy_round_fifteen emitted input lo hi offset length hiRange minMatch
+    omega
 
 /-- The final literal completes the reference decoding and satisfies the
 compressor's public bound. -/

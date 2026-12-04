@@ -17,6 +17,9 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
 - The [ARM64 block decoder image](../../lean/Models/SnappyModels/UncompressBlock.lean)
   supplies the linked instruction words for the supporting fetch, trace and
   transfer proofs.
+- The [ARM64 compressor wrapper image](../../lean/Models/SnappyModels/Compress.lean)
+  includes the direct call to the verified block encoder. Its capacity check
+  uses fixed shifts and additions to compute the division by six for a 32-bit input length.
 
 ## Assumptions
 

@@ -100,7 +100,7 @@ theorem SearchState.advance {g : SearchGeometry} {s : State} {emitted : ByteArra
       (by dsimp [offset, hi, matchOffset]; omega) matching (startCursor ▸ write)
   have suffixFits : burst.length ≤ g.capacity - emitted.size := by
     have budget := certificate.valid.budget
-    have cap : g.capacity = 32 + g.input.size + g.input.size / 6 := rfl
+    have cap : g.capacity = 3 + g.input.size + g.input.size / 6 := rfl
     have remainder : hi + length ≤ g.input.size := enough
     omega
   have image := write.loaded h.loaded (fun i hi => h.output.outside i (by change i < burst.length at hi; omega))

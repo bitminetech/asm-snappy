@@ -443,20 +443,21 @@ FUNCTION snappy_compress
     ldr     x20, [x0, #SNAPPY_BL_COUNT]
     mov     x21, x1
     mov     x22, x2
-    mov     x9, #0xffffffff
-    cmp     x20, x9
-    b.hi    92f
+    tst     x20, #0xffffffff00000000
+    b.ne    92f
     ldr     x9, [x21, #SNAPPY_SCRATCH_SIZE]
     mov     x10, #SNAPPY_SCRATCH_COMPRESS
     cmp     x9, x10
     b.lo    91f
-    mov     x9, #6
-    udiv    x9, x20, x9
-    add     x9, x9, x20
-    add     x9, x9, #32                 /* MaxCompressedLength */
+    /* n is 32-bit: n / 6 = (n * 0xaaaaaaab) >> 34. */
+    add     x9, x20, x20, lsl #2
+    add     x9, x9, x9, lsl #4
+    add     x9, x9, x9, lsl #8
+    add     x9, x9, x9, lsl #16
+    add     x9, x20, x9, lsl #1
+    add     x9, x20, x9, lsr #34
+    add     x9, x9, #(32 + SNAPPY_BL_FIXED)
     ldr     x10, [x22, #SNAPPY_BL_SIZE]
-    subs    x10, x10, #SNAPPY_BL_FIXED
-    b.lo    91f
     cmp     x10, x9
     b.lo    91f
     add     x11, x22, #SNAPPY_BL_FIXED

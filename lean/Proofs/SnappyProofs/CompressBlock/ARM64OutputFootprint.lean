@@ -36,7 +36,7 @@ private theorem Retirement.notReturnAtLoad {base : Addr} {s t : State} {op : Ins
   contradiction
 
 private theorem CallEntry.loadedSuffix {base : Addr} {s final : State} {count : Nat} {trace : List Access}
-    (entry : CallEntry base s) (run : Invocation base s final count trace) :
+    (entry : TightCallEntry base s) (run : Invocation base s final count trace) :
     ∃ k pre rest, Invocation base (inputReady s) final k rest ∧ count = k + 2 ∧ trace = pre ++ rest := by
   have entryRun : (inputReady s).status = .Running := entry.running
   have startup := load_steps entry.image entry.running entry.pc entry.descriptor entry.length entry.cursorRead
@@ -77,8 +77,8 @@ private theorem retirementBudgetFits {n : Nat} (fit : n ≤ 65536) : 8 * retirem
 
 /-- Every output store in the actual ARM64 invocation is within the
 exact bytes observed by the EthLib decoder. -/
-theorem CallResult.output_footprint {base : Addr} {s final : State} {bytes : ByteArray}
-    {count : Nat} {trace : List Access} (entry : CallEntry base s)
+theorem CallResult.tight_output_footprint {base : Addr} {s final : State} {bytes : ByteArray}
+    {count : Nat} {trace : List Access} (entry : TightCallEntry base s)
     (result : CallResult base s final bytes count trace) :
     ∃ k pre rest writes, trace = pre ++ rest ∧
       ActualOutput base (inputReady s) final k rest writes ∧
@@ -110,14 +110,20 @@ theorem CallResult.output_footprint {base : Addr} {s final : State} {bytes : Byt
   simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits, Nat.mod_eq_of_lt outputFits] at equal
   rw [equal] at footprint covers
   exact ⟨k, pre, rest, writes, logEq, output, footprint, covers⟩
-theorem CallResult.output_written {base : Addr} {s t : State} {bytes : ByteArray}
-    {count : Nat} {trace : List Access} (entry : CallEntry base s)
+theorem CallResult.tight_output_written {base : Addr} {s t : State} {bytes : ByteArray}
+    {count : Nat} {trace : List Access} (entry : TightCallEntry base s)
     (result : CallResult base s t bytes count trace) {i : Nat} (hi : i < bytes.size) :
     ∃ event ∈ trace, event.Writes (callOutput s + BitVec.ofNat 64 i) := by
-  obtain ⟨_, _, _, _, splitTrace, actual, _, covers⟩ := result.output_footprint entry
+  obtain ⟨_, _, _, _, splitTrace, actual, _, covers⟩ := result.tight_output_footprint entry
   obtain ⟨event, present, writes⟩ := covers i hi
   rw [splitTrace]
   exact ⟨event, List.mem_append_right _ (actual.in_trace present), writes⟩
 
+
+theorem CallResult.output_written {base : Addr} {s t : State} {bytes : ByteArray}
+    {count : Nat} {trace : List Access} (entry : CallEntry base s)
+    (result : CallResult base s t bytes count trace) {i : Nat} (hi : i < bytes.size) :
+    ∃ event ∈ trace, event.Writes (callOutput s + BitVec.ofNat 64 i) :=
+  result.tight_output_written entry.tight hi
 
 end Snappy.CompressBlock.ARM64

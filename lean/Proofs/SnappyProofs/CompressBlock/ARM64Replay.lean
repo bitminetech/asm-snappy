@@ -30,7 +30,7 @@ theorem success_enabled {s good : State} {condition : Bool} {message : String}
     condition = true := by
   cases condition <;> simp [State.setStatus] at success ⊢
 
-private theorem runLdr {s : State} {full : Memory} (sub : MemRefines s.mem full)
+theorem runLdr {s : State} {full : Memory} (sub : MemRefines s.mem full)
     (w : Width) (size : MemWidth) (signed : Bool) (r : Reg) (mode : AddrMode)
     (success : (execLdr w size signed r mode s).status = .Running) :
     execLdr w size signed r mode (s.setMem full) = (execLdr w size signed r mode s).setMem full ∧
@@ -48,7 +48,7 @@ private theorem runLdr {s : State} {full : Memory} (sub : MemRefines s.mem full)
   | none => exact ⟨rfl, sub⟩
   | some wb => obtain ⟨r, new⟩ := wb; exact ⟨rfl, sub⟩
 
-private theorem runStr {s : State} {full : Memory} (sub : MemRefines s.mem full)
+theorem runStr {s : State} {full : Memory} (sub : MemRefines s.mem full)
     (size : MemWidth) (r : Reg) (mode : AddrMode)
     (success : (execStr size r mode s).status = .Running) :
     ∃ nextFull, execStr size r mode (s.setMem full) = (execStr size r mode s).setMem nextFull ∧
@@ -110,7 +110,7 @@ theorem stp_body (s : State) (w : Width) (r r' : Reg) (mode : AddrMode) :
       s.setStatus (.Exception "SP alignment fault") else storePairBody s w r r' mode) := by
   cases w <;> rfl
 
-private theorem runLdp {s : State} {full : Memory} (sub : MemRefines s.mem full)
+theorem runLdp {s : State} {full : Memory} (sub : MemRefines s.mem full)
     (w : Width) (signed : Bool) (r r' : Reg) (mode : AddrMode)
     (success : (execLdp w signed r r' mode s).status = .Running) :
     execLdp w signed r r' mode (s.setMem full) = (execLdp w signed r r' mode s).setMem full ∧
@@ -141,7 +141,7 @@ private theorem runLdp {s : State} {full : Memory} (sub : MemRefines s.mem full)
   | none => exact ⟨rfl, sub⟩
   | some wb => cases wb; exact ⟨rfl, sub⟩
 
-private theorem runStp {s : State} {full : Memory} (sub : MemRefines s.mem full)
+theorem runStp {s : State} {full : Memory} (sub : MemRefines s.mem full)
     (w : Width) (r r' : Reg) (mode : AddrMode)
     (success : (execStp w r r' mode s).status = .Running) :
     ∃ nextFull, execStp w r r' mode (s.setMem full) = (execStp w r r' mode s).setMem nextFull ∧

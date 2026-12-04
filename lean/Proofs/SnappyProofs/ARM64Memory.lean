@@ -50,6 +50,11 @@ private theorem write8_keeps_readable (m : Memory) (dest base : BitVec 64) (valu
       cases h : m.rawPerm dest <;> simp [Memory.isLazyFree, Memory.write8, h]
     · simpa [Memory.isLazyFree, Memory.write8, same] using lazy.1
 
+theorem write8_preserves_readability (m : Memory) (dest base : BitVec 64) (value : BitVec 8)
+    (count : Nat) (readable : m.canRead base count = true) :
+    (m.write8 dest value).canRead base count = true :=
+  write8_keeps_readable m dest base value count readable
+
 theorem write64_keeps_readable (m : Memory) (dest value base : BitVec 64) (count : Nat)
     (readable : m.canRead base count = true) : (m.write64 dest value).canRead base count = true := by
   unfold Memory.write64

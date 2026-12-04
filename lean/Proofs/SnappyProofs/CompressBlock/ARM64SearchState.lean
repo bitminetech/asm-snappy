@@ -16,12 +16,12 @@ structure SearchGeometry where
   count : input.size ≤ 65536
   level : Nat
   levelFit : level ≤ 6
-  sourceOutput : ∀ i < input.size, ∀ j < SnappyReference.blockBound input.size,
+  sourceOutput : ∀ i < input.size, ∀ j < tightOutput input.size,
     src + BitVec.ofNat 64 i ≠ output + BitVec.ofNat 64 j
-  tableOutput : ∀ i < tableCapacity level, ∀ k < 2, ∀ j < SnappyReference.blockBound input.size,
+  tableOutput : ∀ i < tableCapacity level, ∀ k < 2, ∀ j < tightOutput input.size,
     slotAddress scratch i + BitVec.ofNat 64 k ≠ output + BitVec.ofNat 64 j
 
-abbrev SearchGeometry.capacity (g : SearchGeometry) := SnappyReference.blockBound g.input.size
+abbrev SearchGeometry.capacity (g : SearchGeometry) := tightOutput g.input.size
 
 /-- The encoder only changes its written output and scratch cells. -/
 def EncodingFrame (g : SearchGeometry) (before after : Memory) (written : Nat) : Prop :=
@@ -55,7 +55,7 @@ structure SearchState (g : SearchGeometry) (s : State) (emitted : ByteArray) : P
 
 theorem SearchGeometry.capacityFits (g : SearchGeometry) : g.capacity ≤ 2 ^ 64 := by
   have bounded := g.count
-  unfold SearchGeometry.capacity SnappyReference.blockBound
+  unfold SearchGeometry.capacity tightOutput outputBudget
   omega
 
 theorem SearchState.room {g : SearchGeometry} {s : State} {emitted : ByteArray}
@@ -66,7 +66,7 @@ theorem SearchState.room {g : SearchGeometry} {s : State} {emitted : ByteArray}
   have budget := valid.budget
   have divBounds : (s.readReg64 .x9).toNat / 6 ≤ g.input.size / 6 :=
     Nat.div_le_div_right max
-  have cap : g.capacity = 32 + g.input.size + g.input.size / 6 := rfl
+  have cap : g.capacity = 3 + g.input.size + g.input.size / 6 := rfl
   omega
 
 theorem SearchState.sourceGrant {g : SearchGeometry} {s : State} {emitted : ByteArray}
@@ -83,7 +83,7 @@ theorem SearchState.sourceApart {g : SearchGeometry} {s : State} {emitted : Byte
   rw [h.src, h.size, h.cursor]
   intro i inside j fit
   rw [BitVec.add_assoc, BitVec.ofNat_add_ofNat]
-  exact g.sourceOutput i inside _ (by change j < SnappyReference.blockBound g.input.size - emitted.size at fit; omega)
+  exact g.sourceOutput i inside _ (by change j < tightOutput g.input.size - emitted.size at fit; omega)
 
 theorem SearchState.tableApart {g : SearchGeometry} {s : State} {emitted : ByteArray}
     (h : SearchState g s emitted) :
@@ -92,6 +92,6 @@ theorem SearchState.tableApart {g : SearchGeometry} {s : State} {emitted : ByteA
   rw [h.cursor]
   intro i hi k hk j hj
   rw [BitVec.add_assoc g.output, BitVec.ofNat_add_ofNat]
-  exact g.tableOutput i hi k hk _ (by change j < SnappyReference.blockBound g.input.size - emitted.size at hj; omega)
+  exact g.tableOutput i hi k hk _ (by change j < tightOutput g.input.size - emitted.size at hj; omega)
 
 end Snappy.CompressBlock.ARM64

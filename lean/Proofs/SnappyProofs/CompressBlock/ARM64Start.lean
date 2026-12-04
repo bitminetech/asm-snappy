@@ -23,10 +23,10 @@ structure LargeEntry (base : Addr) (s : State) : Prop where
   count : callCount s ≤ 65536
   scratchNoWrap : (s.readReg64 .x1).toNat + 32768 < 2 ^ 64
   work : WorkExtents base s.mem (callSource s) (s.readReg64 .x1) (callCount s)
-  output : OutputExtent base s.mem (callOutput s) (SnappyReference.blockBound (callCount s))
-  sourceOutput : ∀ i < callCount s, ∀ j < SnappyReference.blockBound (callCount s),
+  output : OutputExtent base s.mem (callOutput s) (tightOutput (callCount s))
+  sourceOutput : ∀ i < callCount s, ∀ j < tightOutput (callCount s),
     callSource s + BitVec.ofNat 64 i ≠ callOutput s + BitVec.ofNat 64 j
-  tableOutput : ∀ i < 32768, ∀ j < SnappyReference.blockBound (callCount s),
+  tableOutput : ∀ i < 32768, ∀ j < tightOutput (callCount s),
     s.readReg64 .x1 + BitVec.ofNat 64 i ≠ callOutput s + BitVec.ofNat 64 j
 
 def callGeometry {base : Addr} {s : State} (entry : LargeEntry base s) (level : Nat)
@@ -125,8 +125,8 @@ theorem start_search {base : Addr} {s : State} (entry : LargeEntry base s) :
   have freshOutput : first.readReg64 .x5 = callOutput s := frame.cursor.trans cursor
   have output : OutputExtent base first.mem (first.readReg64 .x5) (g.capacity - ByteArray.empty.size) := by
     rw [freshOutput, ByteArray.size_empty, Nat.sub_zero]
-    have limit : g.capacity = SnappyReference.blockBound (callCount s) := by
-      change SnappyReference.blockBound (callInput s).size = _
+    have limit : g.capacity = tightOutput (callCount s) := by
+      change tightOutput (callInput s).size = _
       rw [callInput_size]
     rw [limit]
     refine ⟨?_, entry.output.outside⟩

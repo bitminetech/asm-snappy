@@ -54,12 +54,12 @@ private theorem entryRegs {s t : State}
     exact (no used).elim
 
 private theorem other_quarantined_entry {base : Addr} {s t : State}
-    (left : CallEntry base s) (right : CallEntry base t) (separate : ScratchIsolation base s)
+    (left : TightCallEntry base s) (right : TightCallEntry base t) (separate : ScratchIsolation base s 3)
     (same : PublicMemoryAgree s t) :
-    CallEntry base (t.setMem (safeMemory base s)) := by
+    TightCallEntry base (t.setMem (safeMemory base s)) := by
   let a := s.setMem (safeMemory base s)
   let b := t.setMem (safeMemory base s)
-  have old : CallEntry base a := quarantine_entry left separate
+  have old : TightCallEntry base a := quarantine_entry left separate
   have x0 : b.readReg64 .x0 = a.readReg64 .x0 := same.descriptor.symm
   have x1 : b.readReg64 .x1 = a.readReg64 .x1 := same.scratch.symm
   have x2 : b.readReg64 .x2 = a.readReg64 .x2 := same.cursor.symm
@@ -75,7 +75,7 @@ private theorem other_quarantined_entry {base : Addr} {s t : State}
     unfold callOutput
     rw [x2]
     rfl
-  change CallEntry base b
+  change TightCallEntry base b
   refine ⟨old.image, right.running, right.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     right.returnOutside⟩
   · rw [x0]; exact old.descriptor
@@ -92,7 +92,7 @@ private theorem other_quarantined_entry {base : Addr} {s t : State}
   · rw [x1, out, n]; exact old.tableOutput
 
 private theorem checkedSize {base : Addr} {s t : State} {bytes : ByteArray}
-    {stepCount : Nat} {trace : List Access} (entry : CallEntry base s)
+    {stepCount : Nat} {trace : List Access} (entry : TightCallEntry base s)
     (result : CallResult base s t bytes stepCount trace) :
     bytes.size ≤ SnappyReference.blockBound (callCount s) ∧ bytes.size < 2 ^ 64 := by
   have fit := result.reference.1
@@ -103,7 +103,7 @@ private theorem checkedSize {base : Addr} {s t : State} {bytes : ByteArray}
   omega
 
 private theorem returnedBytes {base : Addr} {s t : State} {bytes : ByteArray}
-    {stepCount : Nat} {trace : List Access} {full : Memory} (entry : CallEntry base s)
+    {stepCount : Nat} {trace : List Access} {full : Memory} (entry : TightCallEntry base s)
     (result : CallResult base s t bytes stepCount trace) (rel : MemRefines t.mem full) :
     spanBytes full (callOutput s) bytes.size = bytes.toList := by
   rw [← result.output]
@@ -112,29 +112,29 @@ private theorem returnedBytes {base : Addr} {s t : State} {bytes : ByteArray}
   funext i
   congr 1
   let atByte := callOutput s + BitVec.ofNat 64 i.val
-  have write := entry.output.writable i.val 1 (by have fit := (checkedSize entry result).1; omega)
+  have write := entry.output.writable i.val 1 (by have fit := result.tight; unfold outputBudget; omega)
   rw [Memory.canWrite, allPerm_bytes] at write
   have before : ((s.mem.perm atByte).w && !(s.mem.perm atByte).x) = true := by
     simpa [atByte] using write 0 (by decide)
   have after : ((t.mem.perm atByte).w && !(t.mem.perm atByte).x) = true := by
     rw [result.runs.permissions]
     exact before
-  have occurred := result.output_written entry i.isLt
+  have occurred := result.tight_output_written entry i.isLt
   have now := result.runs.was_written atByte (.inl occurred)
   exact (rel.written atByte after now).symm
 
 private theorem published_cursor {base : Addr} {s t : State} {n : Nat} {trace : List Access}
-    (entry : CallEntry base s) (run : Invocation base s t n trace) :
+    (entry : TightCallEntry base s) (run : Invocation base s t n trace) :
     t.mem.read64 (s.readReg64 .x2) = t.readReg64 .x5 := by
-  obtain ⟨_, _, _, _, result⟩ := compress_call entry
+  obtain ⟨_, _, _, _, result⟩ := compress_call_tight entry
   have exactRun := (result.runs.deterministic run).1
   rw [← exactRun, result.cursor, result.outputRegister]
 
 /-- The exact linked scalar ARM64 compressor's execution trace
 is determined by the public call geometry and source bytes. -/
-theorem public_outcome {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : List Access}
-    (left : CallEntry base s) (right : CallEntry base t)
-    (separate : ScratchIsolation base s) (same : PublicCallAgree s t)
+theorem tight_public_outcome {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : List Access}
+    (left : TightCallEntry base s) (right : TightCallEntry base t)
+    (separate : ScratchIsolation base s 3) (same : PublicCallAgree s t)
     (runLeft : Invocation base s s' nc tc) (runRight : Invocation base t t' nd td) :
     nc = nd ∧ tc = td ∧ s'.readReg64 .x0 = t'.readReg64 .x0 ∧
       ∃ length, length ≤ SnappyReference.blockBound (callCount s) ∧
@@ -143,8 +143,8 @@ theorem public_outcome {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : 
         spanBytes s'.mem (callOutput s) length = spanBytes t'.mem (callOutput t) length := by
   have leftEntry := quarantine_entry left separate
   have rightEntry := other_quarantined_entry left right separate same.memory
-  obtain ⟨a', bytesA, n, events, verifiedA⟩ := compress_call leftEntry
-  obtain ⟨b', bytesB, m, events', verifiedB⟩ := compress_call rightEntry
+  obtain ⟨a', bytesA, n, events, verifiedA⟩ := compress_call_tight leftEntry
+  obtain ⟨b', bytesB, m, events', verifiedB⟩ := compress_call_tight rightEntry
   have low : RegistersAgree (s.setMem (safeMemory base s)) (t.setMem (safeMemory base s)) liveRegisters[0]! :=
     entryRegs same.memory.descriptor same.memory.scratch same.memory.cursor same.link
   have atEntry (i : Fin Image.arm64Words.length)
@@ -200,12 +200,30 @@ theorem public_outcome {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : 
   · exact seenA.trans (bytesEq.trans seenB.symm)
 
 /-- The public inputs determine the fetched trace and retirement count. -/
+theorem tight_public_trace {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : List Access}
+    (left : TightCallEntry base s) (right : TightCallEntry base t)
+    (separate : ScratchIsolation base s 3) (same : PublicCallAgree s t)
+    (runLeft : Invocation base s s' nc tc) (runRight : Invocation base t t' nd td) :
+    nc = nd ∧ tc = td :=
+  let outcome := tight_public_outcome left right separate same runLeft runRight
+  ⟨outcome.1, outcome.2.1⟩
+
+theorem public_outcome {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : List Access}
+    (left : CallEntry base s) (right : CallEntry base t)
+    (separate : ScratchIsolation base s) (same : PublicCallAgree s t)
+    (runLeft : Invocation base s s' nc tc) (runRight : Invocation base t t' nd td) :
+    nc = nd ∧ tc = td ∧ s'.readReg64 .x0 = t'.readReg64 .x0 ∧
+      ∃ length, length ≤ SnappyReference.blockBound (callCount s) ∧
+        s'.mem.read64 (s.readReg64 .x2) = callOutput s + BitVec.ofNat 64 length ∧
+        t'.mem.read64 (t.readReg64 .x2) = callOutput t + BitVec.ofNat 64 length ∧
+        spanBytes s'.mem (callOutput s) length = spanBytes t'.mem (callOutput t) length :=
+  tight_public_outcome left.tight right.tight separate.tight same runLeft runRight
+
 theorem public_trace {base : Addr} {s t s' t' : State} {nc nd : Nat} {tc td : List Access}
     (left : CallEntry base s) (right : CallEntry base t)
     (separate : ScratchIsolation base s) (same : PublicCallAgree s t)
     (runLeft : Invocation base s s' nc tc) (runRight : Invocation base t t' nd td) :
     nc = nd ∧ tc = td :=
-  let outcome := public_outcome left right separate same runLeft runRight
-  ⟨outcome.1, outcome.2.1⟩
+  tight_public_trace left.tight right.tight separate.tight same runLeft runRight
 
 end Snappy.CompressBlock.ARM64

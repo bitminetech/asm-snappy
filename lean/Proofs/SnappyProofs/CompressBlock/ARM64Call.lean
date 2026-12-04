@@ -10,7 +10,7 @@ open Arm64
 open SnappyProofs.ARM64Memory
 
 private theorem CallEntry.large {base : Addr} {s : State}
-    (entry : CallEntry base s) (long : 17 ≤ callCount s) : LargeCall base s :=
+    (entry : TightCallEntry base s) (long : 17 ≤ callCount s) : LargeCall base s :=
   ⟨⟨entry.image, entry.running, entry.pc, entry.descriptor, entry.length, entry.cursorRead,
     long, entry.count, entry.scratchNoWrap, entry.work, entry.output, entry.sourceOutput, entry.tableOutput⟩,
     entry.cursorWrite, entry.cursorCode, entry.cursorOutput, entry.returnOutside⟩
@@ -26,9 +26,10 @@ structure CallResult (base : Addr) (s final : State) (bytes : ByteArray) (count 
     Away (s.readReg64 .x2) 8 loc → final.mem.cells loc = s.mem.cells loc
   bound : count ≤ retirementBound (callCount s)
   outputRegister : final.readReg64 .x5 = callOutput s + BitVec.ofNat 64 bytes.size
+  tight : bytes.size ≤ callCount s + callCount s / 15 + 1
 
 private theorem CallEntry.empty {base : Addr} {s : State}
-    (entry : CallEntry base s) (size : callCount s = 0) :
+    (entry : TightCallEntry base s) (size : callCount s = 0) :
     ∃ final trace, CallResult base s final ByteArray.empty 8 trace := by
   have noBytes : s.mem.read64 (s.readReg64 .x0 + 8#64) = 0 := by
     apply BitVec.eq_of_toNat_eq
@@ -40,7 +41,7 @@ private theorem CallEntry.empty {base : Addr} {s : State}
     unfold callInput
     rw [size]
     exact ByteArray.ext (by simp [spanBytes])
-  refine ⟨final, trace, ⟨run, success, live, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨final, trace, ⟨run, success, live, ?_, ?_, ?_, ?_, ?_, ?_, by simp⟩⟩
   · simp [spanBytes, EthLib.Base.toList_eq_data_toList]
   · rw [hMem, emptyMemory, write64_read64_same]
     exact (BitVec.add_zero (callOutput s)).symm
@@ -54,14 +55,14 @@ private theorem CallEntry.empty {base : Addr} {s : State}
   · simpa [callOutput] using outReg
 
 private theorem CallEntry.small {base : Addr} {s : State}
-    (entry : CallEntry base s) (positive : 0 < callCount s) (short : callCount s < 17) :
+    (entry : TightCallEntry base s) (positive : 0 < callCount s) (short : callCount s < 17) :
     ∃ final bytes count trace, CallResult base s final bytes count trace := by
   let length := s.mem.read64 (s.readReg64 .x0 + 8#64)
   let input := callSource s
   let output := callOutput s
   have size : length.toNat = callCount s := rfl
   have allowed := entry.output
-  have capacity : SnappyReference.blockBound (callCount s) = 32 + callCount s + callCount s / 6 := rfl
+  have capacity : outputBudget 3 (callCount s) = 3 + callCount s + callCount s / 6 := rfl
   obtain ⟨tag, _, literal⟩ := literal_grants length (by rwa [size]) (by rw [size]; exact entry.count)
     entry.image allowed (by rw [size, capacity]; omega)
     (by rw [size]; exact entry.work.source) (by rw [size]; exact entry.sourceOutput)
@@ -95,7 +96,7 @@ private theorem CallEntry.small {base : Addr} {s : State}
     rw [used, BitVec.add_assoc, advance]
     rfl
   refine ⟨final, bytes, count, trace, ⟨invocation, success, live, ?_, cursor.trans resolvedCursor,
-    ?_, ?_, ?_, outReg.trans resolvedCursor⟩⟩
+    ?_, ?_, ?_, outReg.trans resolvedCursor, ?_⟩⟩
   · rw [used]
     simp [bytes, output, EthLib.Base.toList_eq_data_toList]
   · rwa [inputList]
@@ -113,19 +114,25 @@ private theorem CallEntry.small {base : Addr} {s : State}
   · rw [size] at limited
     unfold retirementBound
     omega
+  · rw [used, size]
+    omega
 
 /-- The exact ARM64 compressor returns a valid EthLib block encoding
 for every admitted source length from zero through 65536 bytes. -/
-theorem compress_call {base : Addr} {s : State} (entry : CallEntry base s) :
+theorem compress_call_tight {base : Addr} {s : State} (entry : TightCallEntry base s) :
     ∃ final bytes count trace, CallResult base s final bytes count trace := by
   by_cases empty : callCount s = 0
   · obtain ⟨final, trace, result⟩ := entry.empty empty
     exact ⟨final, ByteArray.empty, 8, trace, result⟩
   · by_cases small : callCount s < 17
     · exact entry.small (by omega) small
-    · obtain ⟨final, bytes, count, trace, run, status, live, data, cursor, reference, effects, limited, outReg⟩ :=
+    · obtain ⟨final, bytes, count, trace, run, status, live, data, cursor, reference, effects, limited, outReg, tight⟩ :=
         large_call (entry.large (by omega))
-      exact ⟨final, bytes, count, trace, ⟨run, status, live, data, cursor, reference, effects, limited, outReg⟩⟩
+      exact ⟨final, bytes, count, trace, ⟨run, status, live, data, cursor, reference, effects, limited, outReg, tight⟩⟩
+
+theorem compress_call {base : Addr} {s : State} (entry : CallEntry base s) :
+    ∃ final bytes count trace, CallResult base s final bytes count trace :=
+  compress_call_tight entry.tight
 
 /-- Any returned execution from the admitted call has the same
 cursor and bytes as the verified EthLib encoding. -/

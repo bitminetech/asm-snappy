@@ -10,13 +10,13 @@ set_option maxHeartbeats 1100000
 
 open Arm64
 
-private def Access.enabled (m : Memory) : Access → Prop
+def Access.enabled (m : Memory) : Access → Prop
   | .fetch a => m.canExec a 4 = true
   | .read a n => m.canRead a n = true
   | .write a n => m.canWrite a n = true
   | .retire _ => True
 
-private theorem Access.enabled_within {m : Memory} {reads writes executes : Addr → Prop}
+theorem Access.enabled_within {m : Memory} {reads writes executes : Addr → Prop}
     (extent : PermissionsWithin m reads writes executes) {event : Access}
     (available : event.enabled m) : event.within reads writes executes := by
   cases event with
@@ -32,11 +32,10 @@ private theorem Access.enabled_within {m : Memory} {reads writes executes : Addr
   | retire _ => trivial
 
 set_option linter.unusedSimpArgs false in
-private theorem data_enabled {base : Addr} {s : State} {op : Instr}
-    (allowed : permitted op = true)
+theorem data_enabled {base : Addr} {s : State} {op : Instr}
     (live : ((program base).evalInst op s).status = .Running) :
     ∀ a ∈ dataAccess s op, a.enabled s.mem := by
-  cases op <;> try contradiction
+  cases op
   case ldr w size signed rt mode =>
     simp only [Program.evalInst, execInstWithSvc] at live
     rcases h : evalAddrMode s mode with ⟨address, wb⟩
@@ -95,6 +94,16 @@ private theorem data_enabled {base : Addr} {s : State} {op : Instr}
     · cases w <;> exact each.2
   all_goals simp [dataAccess]
 
+/-- A recorded read is architecturally enabled in the pre-retirement memory. -/
+theorem Retirement.read_enabled {base : Addr} {op : Instr} {s t : State}
+    (step : Retirement base op s t) {address : Addr} {width : Nat}
+    (observed : Access.read address width ∈ observation s t op) :
+    s.mem.canRead address width = true := by
+  have live := step.afterRunning
+  rw [← step.evaluated] at live
+  simp only [observation, List.mem_cons, List.mem_append, List.not_mem_nil, reduceCtorEq, false_or, or_false] at observed
+  exact data_enabled (base := base) live _ observed
+
 theorem Retirement.permissions {base : Addr} {op : Instr} {s t : State}
     (step : Retirement base op s t) (a : Addr) : t.mem.perm a = s.mem.perm a :=
   (FetchedStep.exec step.image step.running step.pc step.opcode step.evaluated).permissions a
@@ -104,8 +113,6 @@ theorem Retirement.access_within {base : Addr} {op : Instr} {s t : State}
     (limits : PermissionsWithin s.mem reads writes executes) :
     ∀ a ∈ observation s t op, a.within reads writes executes := by
   obtain ⟨_, code, _⟩ := step.image step.index
-  have allowed := image_permitted step.index
-  rw [step.opcode] at allowed
   have live := step.afterRunning
   rw [← step.evaluated] at live
   intro a has
@@ -116,7 +123,7 @@ theorem Retirement.access_within {base : Addr} {op : Instr} {s t : State}
     unfold Access.enabled
     rw [step.pc]
     exact code
-  · exact data_enabled (base := base) allowed live a access
+  · exact data_enabled (base := base) live a access
   · subst a
     trivial
 

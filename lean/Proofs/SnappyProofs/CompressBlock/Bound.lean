@@ -76,4 +76,40 @@ theorem final_literal_bound (out input : ByteArray) (lo : Nat) (range : lo ≤ i
   unfold SnappyReference.blockBound
   omega
 
+theorem literal_overhead_fifteen (out src : ByteArray) {lo hi : Nat} (inRange : hi ≤ src.size) :
+    15 * (emitLiteral out src lo hi).size ≤ 15 * out.size + 16 * (hi - lo) + 15 := by
+  have headerBound : 15 * (literalHeader (hi - lo)).length ≤ (hi - lo) + 15 := by
+    unfold literalHeader
+    split
+    · simp
+    · rename_i long
+      have width : literalLengthBytes (hi - lo - 1) ≤ 4 := by
+        unfold literalLengthBytes
+        split <;> (try split) <;> (try split) <;> omega
+      simp
+      omega
+  unfold emitLiteral
+  split
+  · rw [ByteArray.copySlice_eq_append]
+    simp only [ByteArray.size_append, ByteArray.size_extract, ByteArray.size_data]
+    have sz : (⟨(literalHeader (hi - lo)).toArray⟩ : ByteArray).size =
+        (literalHeader (hi - lo)).length := by simp only [ByteArray.size, List.size_toArray]
+    rw [sz]
+    omega
+  · omega
+
+theorem copy_round_fifteen (out input : ByteArray) (lo hi offset len : Nat)
+    (inRange : hi ≤ input.size) (minimum : 4 ≤ len) :
+    15 * (emitCopies offset (emitLiteral out input lo hi) len).size ≤
+      15 * out.size + 16 * (hi - lo + len) := by
+  have literal := literal_overhead_fifteen out input (lo := lo) inRange
+  have copies := copies_save_byte offset len (emitLiteral out input lo hi) minimum
+  omega
+
+theorem final_chunk_size (out input : ByteArray) (lo : Nat)
+    (inside : lo ≤ input.size) (budget : 15 * out.size ≤ 16 * lo) :
+    (emitLiteral out input lo input.size).size ≤ input.size + input.size / 15 + 1 := by
+  have literal := literal_overhead_fifteen out input (lo := lo) (hi := input.size) (Nat.le_refl _)
+  omega
+
 end Snappy.CompressBlock

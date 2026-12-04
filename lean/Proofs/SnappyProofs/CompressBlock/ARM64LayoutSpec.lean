@@ -28,6 +28,10 @@ structure WorkExtents (base : Addr) (m : Memory) (src table : Addr) (length : Na
   scratchCode : ∀ offset < 32768, OutsideCode base (table + BitVec.ofNat 64 offset)
   separate : ∀ i < length, ∀ j < 32768, src + BitVec.ofNat 64 i ≠ table + BitVec.ofNat 64 j
 
+def outputBudget (slack count : Nat) : Nat := slack + count + count / 6
+
+abbrev tightOutput := outputBudget 3
+
 /-- The writable output suffix excludes the loaded instruction bytes. -/
 structure OutputExtent (base : Addr) (m : Memory) (dst : Addr) (capacity : Nat) : Prop where
   writable : ∀ offset width, offset + width ≤ capacity →

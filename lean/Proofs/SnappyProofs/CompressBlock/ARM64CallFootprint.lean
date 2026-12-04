@@ -6,7 +6,7 @@ namespace Snappy.CompressBlock.ARM64
 open Arm64
 
 noncomputable def callMemory (base : Addr) (s : State) : Memory :=
-  maskMemory s.mem (readableCall s) (writableCall s) (fun a => ¬OutsideCode base a)
+  maskMemory s.mem (readableCall s) (tightWritableCall s) (fun a => ¬OutsideCode base a)
 
 theorem InExtent.whole (a : Addr) {n i : Nat} (hi : i < n) :
     InExtent a n (a + BitVec.ofNat 64 i) :=
@@ -18,8 +18,8 @@ theorem InExtent.nested (a : Addr) {n start size i : Nat}
   refine ⟨start + i, by omega, ?_⟩
   rw [BitVec.add_assoc, BitVec.ofNat_add_ofNat]
 
-theorem mask_entry {base : Addr} {s : State} (entry : CallEntry base s) :
-    CallEntry base (s.setMem (callMemory base s)) := by
+theorem mask_entry {base : Addr} {s : State} (entry : TightCallEntry base s) :
+    TightCallEntry base (s.setMem (callMemory base s)) := by
   have src : callSource (s.setMem (callMemory base s)) = callSource s := rfl
   have cnt : callCount (s.setMem (callMemory base s)) = callCount s := rfl
   have out : callOutput (s.setMem (callMemory base s)) = callOutput s := rfl
@@ -58,18 +58,32 @@ theorem mask_entry {base : Addr} {s : State} (entry : CallEntry base s) :
 
 /-- All actual accesses stay inside the invocation's admitted regions.
 The witness restricted mapping is replayed in the caller's real mapping. -/
-theorem CallEntry.access_footprint {base : Addr} {s final : State} {count : Nat} {trace : List Access}
-    (entry : CallEntry base s) (actual : Invocation base s final count trace) :
-    ∀ a ∈ trace, a.within (readableCall s) (writableCall s) (fun addr => ¬OutsideCode base addr) := by
-  obtain ⟨other, bytes, retired, log, result⟩ := compress_call (mask_entry entry)
+theorem TightCallEntry.access_footprint {base : Addr} {s final : State} {count : Nat} {trace : List Access}
+    (entry : TightCallEntry base s) (actual : Invocation base s final count trace) :
+    ∀ a ∈ trace, a.within (readableCall s) (tightWritableCall s) (fun addr => ¬OutsideCode base addr) := by
+  obtain ⟨other, bytes, retired, log, result⟩ := compress_call_tight (mask_entry entry)
   have bounded := result.runs.access_within
-    (mask_permissions s.mem (readableCall s) (writableCall s) (fun addr => ¬OutsideCode base addr))
+    (mask_permissions s.mem (readableCall s) (tightWritableCall s) (fun addr => ¬OutsideCode base addr))
   obtain ⟨finalMem, _, full⟩ := result.runs.replay
-    (mask_refines s.mem (readableCall s) (writableCall s) (fun addr => ¬OutsideCode base addr))
+    (mask_refines s.mem (readableCall s) (tightWritableCall s) (fun addr => ¬OutsideCode base addr))
   have actualStart : (s.setMem (callMemory base s)).setMem s.mem = s := by cases s; rfl
   rw [actualStart] at full
   have same := (full.deterministic actual).2.2
   rw [← same]
   exact bounded
+
+theorem CallEntry.access_footprint {base : Addr} {s final : State} {count : Nat} {trace : List Access}
+    (entry : CallEntry base s) (actual : Invocation base s final count trace) :
+    ∀ a ∈ trace, a.within (readableCall s) (writableCall s) (fun addr => ¬OutsideCode base addr) := by
+  intro a seen
+  have owns := TightCallEntry.access_footprint entry.tight actual a seen
+  have extend : ∀ address, tightWritableCall s address → writableCall s address := by
+    intro address bound
+    rcases bound with cursor | scratch | ⟨i, size, loc⟩
+    · exact .inl cursor
+    · exact .inr (.inl scratch)
+    · exact .inr (.inr ⟨i, by unfold outputBudget at size ⊢; omega, loc⟩)
+  cases a <;> try exact owns
+  exact fun j within => extend _ (owns j within)
 
 end Snappy.CompressBlock.ARM64

@@ -12,7 +12,7 @@ structure LargeCall (base : Addr) (s : State) : Prop where
   entry : LargeEntry base s
   cursorWrite : s.mem.canWrite (s.readReg64 .x2) 8 = true
   cursorCode : ∀ i < 8, OutsideCode base (s.readReg64 .x2 + BitVec.ofNat 64 i)
-  cursorOutput : ∀ i < 8, ∀ j < SnappyReference.blockBound (callCount s),
+  cursorOutput : ∀ i < 8, ∀ j < tightOutput (callCount s),
     callOutput s + BitVec.ofNat 64 j ≠ s.readReg64 .x2 + BitVec.ofNat 64 i
   returnOutside : ReturnOutside base s
 
@@ -26,7 +26,8 @@ theorem large_call {base : Addr} {s : State} (call : LargeCall base s) :
       SnappyReference.blockElementsEncoding (callInput s) bytes ∧
       (∀ loc, Away (callOutput s) bytes.size loc → Away (s.readReg64 .x1) 32768 loc →
         Away (s.readReg64 .x2) 8 loc → final.mem.cells loc = s.mem.cells loc) ∧ count ≤ retirementBound (callCount s) ∧
-      final.readReg64 .x5 = callOutput s + BitVec.ofNat 64 bytes.size := by
+      final.readReg64 .x5 = callOutput s + BitVec.ofNat 64 bytes.size ∧
+      bytes.size ≤ callCount s + callCount s / 15 + 1 := by
   obtain ⟨level, fit, start, setup, state, initializedMemory⟩ := start_search call.entry
   obtain ⟨ready, bytes, finished⟩ := search_finishes state
   let prefixPath := setup.append finished.ran
@@ -49,11 +50,14 @@ theorem large_call {base : Addr} {s : State} (call : LargeCall base s) :
   obtain ⟨count, trace, invoked, budget⟩ := Within.prepend prefixPath call.returnOutside returned
   have out : ready.readReg64 .x5 = callOutput s + BitVec.ofNat 64 bytes.size := finished.cursor
   have b : SnappyReference.blockElementsEncoding (callInput s) bytes := finished.reference
-  have size : bytes.size ≤ SnappyReference.blockBound (callCount s) := by
-    have limit := b.1
-    rw [callInput_size] at limit
-    exact limit
-  refine ⟨final, bytes, count, trace, invoked, status, live, ?_, ?_, b, ?_, ?_, outputRegister.trans out⟩
+  have tight := finished.tight
+  change bytes.size ≤ (callInput s).size + (callInput s).size / 15 + 1 at tight
+  rw [callInput_size] at tight
+  have size : bytes.size ≤ tightOutput (callCount s) := by
+    have div : callCount s / 15 ≤ callCount s / 6 := by omega
+    unfold tightOutput outputBudget
+    omega
+  refine ⟨final, bytes, count, trace, invoked, status, live, ?_, ?_, b, ?_, ?_, outputRegister.trans out, tight⟩
   · have contents : spanBytes ready.mem (callOutput s) bytes.size = bytes.toList := finished.output
     rw [← contents]
     apply spanBytes_eq_of_cells
