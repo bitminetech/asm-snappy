@@ -481,9 +481,19 @@ FUNCTION snappy_compress_size
     cmp     %rcx, %rax
     ja      90f
     mov     %rax, %r8
-    xor     %edx, %edx
-    mov     $6, %ecx
-    div     %rcx
+    /* For n < 2^32, n / 6 = (n * 0xaaaaaaab) >> 34. */
+    lea     (%rax,%rax,4), %rax
+    mov     %rax, %rcx
+    shl     $4, %rcx
+    add     %rcx, %rax
+    mov     %rax, %rcx
+    shl     $8, %rcx
+    add     %rcx, %rax
+    mov     %rax, %rcx
+    shl     $16, %rcx
+    add     %rcx, %rax
+    lea     (%r8,%rax,2), %rax
+    shr     $34, %rax
     add     %r8, %rax
     add     $(32 + SNAPPY_BL_FIXED), %rax
     mov     %rax, (%rsi)

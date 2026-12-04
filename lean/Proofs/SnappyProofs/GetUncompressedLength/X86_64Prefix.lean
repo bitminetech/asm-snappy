@@ -20,21 +20,21 @@ def beforeReadLength (s : Cpu) : Cpu :=
   let spanCount := step ⟨.mov .q (operand .rsp 8) (.reg .rax), 5⟩ count
   let spanArgument := step ⟨.mov .q (.reg .rdi) (.reg .rsp), 3⟩ spanCount
   let resultArgument := step ⟨.lea .q .rsi { base := some .rsp, disp := 16 }, 5⟩ spanArgument
-  step ⟨.call (.rel 0xfffffffffffff907), 5⟩ resultArgument
+  step ⟨.call (.rel 0xfffffffffffff8e7), 5⟩ resultArgument
 
 set_option maxHeartbeats 1500000 in
 /-- The relative call enters the length reader with pointers to the local
 span and result, and pushes the wrapper continuation address. The statement
 keeps each memory read in program order, so even aliasing is represented. -/
 theorem beforeReadLength_effect (s : Cpu) (live : s.ms = none)
-    (target : canonical (s.rip + 0xfffffffffffff930#64) = true) :
+    (target : canonical (s.rip + 0xfffffffffffff910#64) = true) :
     let frame := s.regs.rsp - 40#64
     let saved := s.mem.writeSize .q (s.regs.rsp - 8#64) s.regs.rbx
     let pointer := saved.readSize .q (s.regs.rdi + 8#64) + s.regs.rdi
     let span := saved.writeSize .q frame pointer
     let count := span.readSize .q (s.regs.rdi + 16#64)
     let out := beforeReadLength s
-    out.ms = none ∧ out.rip = s.rip + 0xfffffffffffff930#64 ∧
+    out.ms = none ∧ out.rip = s.rip + 0xfffffffffffff910#64 ∧
       out.regs.rdi = frame ∧ out.regs.rsi = frame + 16#64 ∧
       out.regs.rsp = frame - 8#64 ∧ out.regs.rbx = s.regs.rsi ∧
       out.mem = (span.writeSize .q (frame + 8#64) count).writeSize .q

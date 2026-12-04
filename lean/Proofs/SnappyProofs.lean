@@ -1,6 +1,6 @@
 import SnappyProofs.BlockReference
 import SnappyProofs.CompressSize.EthLib
-import SnappyProofs.CompressSize.X86_64
+import SnappyProofs.CompressSize.X86_64Execution
 import SnappyProofs.Crc32cImage
 import SnappyProofs.FrameCompressSize.ARM64
 import SnappyProofs.FrameCompressSize.EthLib
