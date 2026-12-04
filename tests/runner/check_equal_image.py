@@ -61,7 +61,7 @@ def relocation_touches(site, kind, symbol, address, size):
         width = int(symbol.split("+")[1], 16)
     elif kind.startswith("R_RISCV_RVC_"):
         width = 2
-    elif kind in ("R_RISCV_BRANCH", "R_RISCV_JAL"):
+    elif kind in ("R_RISCV_BRANCH", "R_RISCV_JAL", "R_RISCV_PCREL_HI20", "R_RISCV_PCREL_LO12_I", "R_RISCV_RELAX"):
         width = 4
     else:
         width = 16
@@ -187,13 +187,64 @@ def relocate_x86_data(binary, address, body, relocations, regions):
     return relocated, applied
 
 
-def verify_data(binary, address, body, text, text_address, relocations, regions, isa, os_name, archive):
+def riscv_data_words(binary, body, site, register):
+    if not 0 <= site <= len(body) - 8:
+        raise ValueError(f"{binary}: the AUIPC/ADDI pair crosses the reviewed image boundary")
+    high = int.from_bytes(body[site:site + 4], "little")
+    low = int.from_bytes(body[site + 4:site + 8], "little")
+    if high & 0xfff != register << 7 | 0x17 or low & 0xfffff != register << 15 | register << 7 | 0x13:
+        raise ValueError(f"{binary}: expected AUIPC/ADDI to the reviewed data register")
+    return high, low
+
+
+def riscv_data_displacement(high, low):
+    high = (high ^ (1 << 31)) - (1 << 31)
+    low = ((low >> 20) ^ (1 << 11)) - (1 << 11)
+    return (high & ~0xfff) + low
+
+
+def relocate_riscv_data(binary, address, body, relocations, regions):
+    out, applied, destinations = bytearray(body), [], {}
+    remaining = list(relocations)
+    for region in regions:
+        site = region["auipc"]
+        high, low = riscv_data_words(binary, out, site, region["register"])
+        slot = address + site
+        target, anchor = region["archiveHigh"], region["archiveAnchor"]
+        pair = ((slot, "R_RISCV_PCREL_HI20", target), (slot, "R_RISCV_RELAX", "*ABS*"),
+                (slot + 4, "R_RISCV_PCREL_LO12_I", anchor), (slot + 4, "R_RISCV_RELAX", "*ABS*"))
+        for record in pair:
+            if record not in remaining:
+                raise ValueError(f"{binary}: missing reviewed RISC-V data relocation {record}")
+            remaining.remove(record)
+        if symbol_address(binary, anchor) != slot or high >> 12 or low >> 20:
+            raise ValueError(f"{binary}: the data pair must have the reviewed anchor and zero addends")
+        destination = symbol_address(binary, target)
+        # The linker can remove alignment bytes between the function and its
+        # table. Verify the archive target separately and compare instruction
+        # selectors with the linked image using its reviewed displacement.
+        displacement = region["offset"] - site
+        upper = (displacement + 0x800) >> 12
+        if not -(1 << 19) <= upper < 1 << 19:
+            raise ValueError(f"{binary}: the linked table displacement exceeds the AUIPC/ADDI range")
+        high |= (upper & 0xfffff) << 12
+        low |= (displacement & 0xfff) << 20
+        out[site:site + 8] = high.to_bytes(4, "little") + low.to_bytes(4, "little")
+        destinations[site] = destination
+        applied.append({"site": hex(slot), "type": "R_RISCV_PCREL_HI20/R_RISCV_PCREL_LO12_I",
+                        "destination": hex(destination), "linkedDisplacement": displacement})
+    out, branches = relocate_riscv_leaf(binary, address, out, remaining)
+    return out, applied + branches, destinations
+
+
+def verify_data(binary, address, body, text, text_address, relocations, regions, isa, os_name, archive,
+                archive_data):
     records = []
     for region in regions:
         data = instructions["image_words"](region["image"], region["words"], 4)
-        base = address + region["offset"]
+        site = region[{"arm64": "adr", "x86_64": "ripLea", "riscv64": "auipc"}[isa]]
+        base = archive_data.get(site, address + region["offset"])
         start = base - text_address
-        site = region["adr"] if isa == "arm64" else region["ripLea"]
         if not 0 <= start <= len(text) - len(data):
             raise ValueError(f"{binary}: read-only data falls outside the reviewed section")
         if isa == "arm64" and 0 <= site <= len(body) - 4:
@@ -208,6 +259,9 @@ def verify_data(binary, address, body, text, text_address, relocations, regions,
             offset = int.from_bytes(body[site + 3:site + 7], "little", signed=True)
             matches = (rex & 0xfb == 0x48 and opcode == 0x8d and modrm & 0xc7 == 5
                        and register == region["register"] and address + site + 7 + offset == base)
+        elif isa == "riscv64":
+            high, low = riscv_data_words(binary, body, site, region["register"])
+            matches = site + riscv_data_displacement(high, low) == region["offset"]
         else:
             matches = False
         if not matches:
@@ -247,10 +301,13 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
     body = data[offset:offset + len(expected)]
     applied = []
     relocations = []
+    archive_data = {}
     if archive:
         relocations = [(site + start, kind, target) for site, kind, target in archive_relocations(binary, section)]
         in_body = [relocation for relocation in relocations if relocation_touches(*relocation, address, len(expected))]
-        if isa == "riscv64":
+        if isa == "riscv64" and data_regions:
+            body, applied, archive_data = relocate_riscv_data(binary, address, body, in_body, data_regions)
+        elif isa == "riscv64":
             body, applied = relocate_riscv_leaf(binary, address, body, in_body)
         elif isa == "arm64" and calls:
             body, applied = relocate_arm64_calls(binary, address, body, in_body, calls)
@@ -268,7 +325,7 @@ def verify(binary, symbol, expected, isa, os_name, archive, calls, executable_ex
               "length": size, "localRelocations": applied}
     if data_regions:
         record["readOnlyData"] = verify_data(binary, address, body, data, start, relocations, data_regions, isa,
-                                             os_name, archive)
+                                             os_name, archive, archive_data)
     if not archive:
         record["executableExtent"] = extent
         record["fetchPadding"] = data[offset + size:offset + extent].hex()

@@ -444,6 +444,58 @@
           "symbol": "_snappy_get_uncompressed_length"
         }
       }
+    },
+    {
+      "function": "snappy_crc32c",
+      "isa": "riscv64",
+      "proof": "equal",
+      "image": "Crc32c",
+      "expectedModule": "SnappyProofs.Crc32c.RISCV64Expected",
+      "expected": "Snappy.Crc32c.RISCV64.expected",
+      "proofModule": "SnappyProofs.Crc32c.RISCV64Equal",
+      "theorem": "RISCV64.snappy_crc32c.equal",
+      "trustedModules": [
+        "SnappyProofs.Crc32c.Digest"
+      ],
+      "riscvModules": [
+        "SnappyProofs.Crc32c.RISCV64Decode",
+        "SnappyProofs.Crc32c.RISCV64Linked",
+        "SnappyProofs.Crc32c.RISCV64Replay",
+        "SnappyProofs.Crc32c.RISCV64Arithmetic",
+        "SnappyProofs.Crc32c.RISCV64Loads",
+        "SnappyProofs.Crc32c.RISCV64Control",
+        "SnappyProofs.Crc32c.RISCV64Word",
+        "SnappyProofs.Crc32c.RISCV64Policy",
+        "SnappyProofs.Crc32c.RISCV64Trace",
+        "SnappyProofs.Crc32c.RISCV64Setup",
+        "SnappyProofs.Crc32c.RISCV64Iteration",
+        "SnappyProofs.Crc32c.RISCV64Loop",
+        "SnappyProofs.Crc32c.RISCV64Store",
+        "SnappyProofs.Crc32c.RISCV64Finish",
+        "SnappyProofs.Crc32c.RISCV64Call",
+        "SnappyProofs.Crc32c.RISCV64Complete",
+        "SnappyProofs.Crc32c.RISCV64Public",
+        "SnappyProofs.Crc32c.RISCV64Footprint"
+      ],
+      "readOnlyData": [
+        {
+          "image": "Crc32cTable",
+          "words": "tableWords",
+          "offset": 2692,
+          "auipc": 6,
+          "register": 14,
+          "archiveHigh": ".Ltmp18",
+          "archiveAnchor": ".Lpcrel_hi0"
+        }
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-lp64d-core-leaf-crc-table",
+          "symbol": "snappy_crc32c",
+          "executableExtent": 100,
+          "linkedAlignment": 4
+        }
+      }
     }
   ]
 }

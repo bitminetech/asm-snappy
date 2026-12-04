@@ -40,17 +40,19 @@ linked runner. The ELF executable mapping, PE image base and executable text,
 or Mach-O executable segment gives the link address. The loader may apply a
 uniform slide. It must map those pages with the checked code bytes intact.
 The comparison applies reviewed in-image RISC-V branch relocations and
-ARM64 COFF direct-call relocations. It rejects other object relocations and
-loader fixups that can touch the function. For a recorded direct call, CI
+ARM64 COFF direct-call relocations. It rejects unreviewed object relocations
+and loader fixups that can touch the function. For a recorded direct call, CI
 verifies its destination against the exact loaded symbol for the previously
 checked callee and rejects circular proof dependencies. The external caller establishes the entry address and return
 continuation, machine features, and live memory grants specified by the
 contract.
 
-For CRC-32C, CI decodes ARM64 `ADR` and x86-64 RIP-relative `LEA` references
-and compares all 256 table words at their targets. The x86-64 Mach-O archive
-check applies the registered signed displacement relocation before checking
-the instruction image. The receipt records each table extent and digest.
+For CRC-32C, CI decodes ARM64 `ADR`, x86-64 RIP-relative `LEA`, and RV64
+`AUIPC`/`ADDI` references and compares all 256 table words at their targets.
+The x86-64 Mach-O archive check applies the registered signed displacement
+relocation. The RV64 check validates the paired relocations and archive
+table target separately because link-time alignment can move the table
+relative to the function. The receipt records each table extent and digest.
 
 The check trusts Lean 4.36.0, the pinned ISA models, the artifact producers,
 the GitHub Actions run and artifact provenance, and the pinned LLVM tools

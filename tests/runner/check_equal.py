@@ -61,7 +61,11 @@ def read_scope(trusted):
                    and data["adr"] % 4 == 0 and data["register"] < 31)
             x86 = (key[1] == "x86_64" and type(data.get("ripLea")) is int and data["ripLea"] >= 0
                    and data["register"] < 16 and ("archiveSigned" not in data or IDENT.fullmatch(data["archiveSigned"])))
-            if not common or not (arm or x86):
+            riscv = (key[1] == "riscv64" and type(data.get("auipc")) is int and data["auipc"] >= 0
+                     and data["auipc"] % 2 == 0 and 0 < data["register"] < 32
+                     and all(re.fullmatch(r"\.L[A-Za-z_0-9]+", data[field])
+                             for field in ("archiveHigh", "archiveAnchor")))
+            if not common or not (arm or x86 or riscv):
                 raise ValueError(f"{key}: invalid registered read-only data reference")
     return claims
 

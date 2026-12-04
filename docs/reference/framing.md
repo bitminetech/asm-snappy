@@ -308,6 +308,12 @@ is public. The caller may supply arbitrary previous bytes in the output word.
   covers the fetched loop, the exact table reference, and the caller's return
   address slot. The same core calling convention applies across the three builds.
 
+- RV64 `equal` for Linux. The
+  [expected Sail core contract](../../lean/Proofs/SnappyProofs/Crc32c/RISCV64Expected.lean)
+  covers the table lookup, the EthLib result, and the eight-byte publication.
+  The loader provides the 98-byte code image, permission for the 100 bytes
+  touched by instruction fetch, and the checked read-only table.
+
 ## Test vectors
 
 - Generated vectors: [tests/generator/generate.py](../../tests/generator/generate.py).
