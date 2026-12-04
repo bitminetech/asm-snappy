@@ -20,6 +20,8 @@ Instruction bytes, CRC table and model dependencies for the supporting proofs.
 - The [ARM64 compressor wrapper image](../../lean/Models/SnappyModels/Compress.lean)
   includes the direct call to the verified block encoder. Its capacity check
   uses fixed shifts and additions to compute the division by six for a 32-bit input length.
+- The [ARM64 framed compressor image](../../lean/Models/SnappyModels/FrameCompress.lean)
+  includes the direct calls to the verified CRC-32C and block encoder images.
 
 ## Assumptions
 
