@@ -23,4 +23,13 @@ def x86_64Instructions : List (List UInt8) := [
   [0xc3]
 ]
 
+/-- The linked ARM64 core entry. The BL reaches the local length reader. -/
+def arm64Words : List (BitVec 32) := [
+  0xa9b87bfd, 0x910003fd, 0xa90153f3, 0xa9025bf5, 0xa90363f7, 0xa9046bf9,
+  0xa90573fb, 0xaa0103f3, 0xf9400409, 0x8b090009, 0xf940080a, 0xa9062be9,
+  0x910183e0, 0x9101c3e1, 0x97fffe3a, 0xb5000060, 0xf9403be9, 0xf9000269,
+  0xa94573fb, 0xa9446bf9, 0xa94363f7, 0xa9425bf5, 0xa94153f3, 0xa8c87bfd,
+  0xd65f03c0
+]
+
 end Snappy.GetUncompressedLength.Image

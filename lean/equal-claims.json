@@ -107,6 +107,33 @@
           "symbol": "_snappy_frame_compress_size"
         }
       }
+    },
+    {
+      "function": "snappy_compress_size",
+      "isa": "arm64",
+      "proof": "equal",
+      "image": "CompressSize",
+      "expectedModule": "SnappyProofs.CompressSize.ARM64Expected",
+      "expected": "Snappy.CompressSize.ARM64.expected",
+      "proofModule": "SnappyProofs.CompressSize.ARM64Equal",
+      "theorem": "ARM64.snappy_compress_size.equal",
+      "trustedModules": [
+        "SnappyProofs.CompressSize.ARM64"
+      ],
+      "profiles": {
+        "linux": {
+          "abi": "linux-aapcs64-core-leaf",
+          "symbol": "snappy_compress_size"
+        },
+        "windows": {
+          "abi": "windows-arm64-core-leaf",
+          "symbol": "snappy_compress_size"
+        },
+        "macos": {
+          "abi": "macos-arm64-core-leaf",
+          "symbol": "_snappy_compress_size"
+        }
+      }
     }
   ]
 }

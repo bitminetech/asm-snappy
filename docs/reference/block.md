@@ -92,6 +92,11 @@ may vary.
   grants the readable header and separate writable u64 through return. The
   accepted count uses the fixed shift-and-add reciprocal sequence.
 
+- ARM64 `equal` for Linux, Windows and macOS. The
+  [expected AArch64 core contract](../../lean/Proofs/SnappyProofs/CompressSize/ARM64Expected.lean)
+  binds the success and refusal paths to the fixed sizing image. The
+  caller's return link and aligned stack establish the return boundary.
+
 ## Function `snappy_compress`
 
 Compresses bytes into one Snappy block.

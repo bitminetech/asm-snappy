@@ -1,4 +1,5 @@
 import SnappyProofs.BlockReference
+import SnappyProofs.CompressSize.ARM64Equal
 import SnappyProofs.CompressSize.EthLib
 import SnappyProofs.CompressSize.X86_64Equal
 import SnappyProofs.Crc32cImage
@@ -6,6 +7,7 @@ import SnappyProofs.FrameCompressSize.ARM64
 import SnappyProofs.FrameCompressSize.EthLib
 import SnappyProofs.FrameCompressSize.X86_64
 import SnappyProofs.FrameCompressSize.X86_64Equal
+import SnappyProofs.GetUncompressedLength.ARM64
 import SnappyProofs.GetUncompressedLength.X86_64Prefix
 import SnappyProofs.GetUncompressedLength.X86_64Reference
 import SnappyProofs.ReadLength
