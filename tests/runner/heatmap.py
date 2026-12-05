@@ -7,8 +7,7 @@ Runs from the repo root, after tick_tables.py.
 
 - Reads every tick table in docs/reference/*.md.
 - A function's level is the number of ISAs whose proof cells are all ticked.
-- Writes the images to docs/heatmap/ with names derived from their contents
-  and removes images it no longer uses.
+- Writes the images to docs/heatmap/ and removes images it no longer uses.
 - Replaces the block between the two heatmap markers in README.md. Each cell
   links to its function's entry in docs/reference/.
 """
@@ -17,7 +16,6 @@ import glob
 import os
 import re
 import sys
-from hashlib import sha256
 from html import escape
 
 MARK_START = "<!-- CI generates the verification heatmap here. -->"
@@ -66,12 +64,10 @@ def svg(w, h, body):
             f'viewBox="0 0 {w} {h}">{body}</svg>\n')
 
 
-def picture(assets, name, alt, title=None):
+def picture(name, alt, title=None):
     t = f' title="{escape(title)}"' if title else ""
-    dark = assets[f"{name}-dark.svg"]
-    light = assets[f"{name}-light.svg"]
     return (f'<picture><source media="(prefers-color-scheme: dark)" '
-            f'srcset="{OUT}/{dark}"><img src="{OUT}/{light}" '
+            f'srcset="{OUT}/{name}-dark.svg"><img src="{OUT}/{name}-light.svg" '
             f'alt="{escape(alt)}"{t}></picture>')
 
 
@@ -125,21 +121,21 @@ def images(repo, funcs, sections):
     return files
 
 
-def block(repo, funcs, sections, assets):
+def block(repo, funcs, sections):
     proved = sum(1 for f in funcs if f[2])
     rows = []
     for section in sections:
         names = [f for f in funcs if f[0] == section]
         for k in range(0, len(names), COLS):
-            label = picture(assets, f"label-{section}", section) if k == 0 else picture(assets, "label", "")
+            label = picture(f"label-{section}", section) if k == 0 else picture("label", "")
             cells = "".join(
                 f'<a href="docs/reference/{s}.md#function-{n}">'
-                + picture(assets, f"cell-{level}", n, f"{n}: {LEVELS[level]}") + "</a>"
+                + picture(f"cell-{level}", n, f"{n}: {LEVELS[level]}") + "</a>"
                 for s, n, level in names[k:k + COLS])
             rows.append(label + cells)
     return (f"{MARK_START}\n<table><tr><td>\n\n"
-            + picture(assets, "header", f"{repo} formal verification: {proved} of {len(funcs)} functions proved")
-            + "\n\n" + "<br>\n".join(rows) + "\n\n" + picture(assets, "legend", "Legend")
+            + picture("header", f"{repo} formal verification: {proved} of {len(funcs)} functions proved")
+            + "\n\n" + "<br>\n".join(rows) + "\n\n" + picture("legend", "Legend")
             + f"\n\n</td></tr></table>\n{MARK_END}")
 
 
@@ -155,24 +151,18 @@ def main():
     sections = list(dict.fromkeys(f[0] for f in funcs))
     os.makedirs(OUT, exist_ok=True)
     files = images(repo, funcs, sections)
-    assets = {}
     for name, text in files.items():
-        # GitHub's raw asset URLs use the branch name. Change the URL when the SVG changes.
-        digest = sha256(text.encode("utf-8")).hexdigest()[:16]
-        asset = f"{name.removesuffix('.svg')}-{digest}.svg"
-        assets[name] = asset
-        path = os.path.join(OUT, asset)
+        path = os.path.join(OUT, name)
         if not os.path.exists(path) or open(path, encoding="utf-8").read() != text:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
-    current = set(assets.values())
     for path in glob.glob(os.path.join(OUT, "*.svg")):
-        if os.path.basename(path) not in current:
+        if os.path.basename(path) not in files:
             os.remove(path)
     start, end = readme.find(MARK_START), readme.find(MARK_END)
     if start < 0 or end < start:
         sys.exit("README.md: no heatmap markers")
-    new = readme[:start] + block(repo, funcs, sections, assets) + readme[end + len(MARK_END):]
+    new = readme[:start] + block(repo, funcs, sections) + readme[end + len(MARK_END):]
     if new != readme:
         with open("README.md", "w", encoding="utf-8") as f:
             f.write(new)
